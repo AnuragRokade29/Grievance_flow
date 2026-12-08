@@ -68,13 +68,13 @@ window.AMC = (() => {
   const navs = {
     citizen: ['home', 'track', 'visits', 'services', 'profile'],
     nagarsevak: ['home', 'complaints', 'appointments', 'localmap', 'updates', 'profile'],
-    helpdesk: ['home', 'complaints', 'appointments', 'queue', 'board', 'updates', 'profile'],
-    pa: ['home', 'appointments', 'queue', 'tasks', 'complaints', 'updates', 'profile'],
+    helpdesk: ['home', 'complaints', 'queue', 'appointments', 'board', 'updates', 'profile'],
+    pa: ['home', 'queue', 'appointments', 'tasks', 'complaints', 'updates', 'profile'],
     commissioner: ['home', 'queue', 'complaints', 'reports', 'appointments', 'tasks', 'localmap', 'updates', 'profile'],
     officer: ['home', 'complaints', 'tasks', 'reports', 'localmap', 'updates', 'profile'],
     field: ['home', 'tasks', 'complaints', 'localmap', 'updates', 'profile'],
     grievance: ['home', 'complaints', 'tasks', 'reports', 'updates', 'profile'],
-    ward: ['home', 'complaints', 'tasks', 'reports', 'updates', 'profile'],
+    ward: ['home', 'complaints', 'tasks', 'localmap', 'reports', 'updates', 'profile'],
     admin: ['home', 'settings', 'reports', 'audit', 'updates', 'profile']
   };
 

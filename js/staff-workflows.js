@@ -2,6 +2,7 @@
 window.AMCStaffFlow = (() => {
   const { esc, t, pair, today, addDays, datefmt, deptName, roleName, personName, overdue, depts, roles, statuses, state, seedState, save, ui, notify, audit, toast, badge, hist } = window.AMC;
   const SV = () => window.AMCStaffViews;
+  let wsMode = 'list', wsIdx = 0, qMode = 'list', qIdx = 0, settingTab = 'general';
 
   function showModal(title, bodyHtml, submitLabel, onSubmit) {
     const root = document.getElementById('modalroot');
@@ -236,7 +237,7 @@ window.AMCStaffFlow = (() => {
               <div><small>${t('Due / Priority', 'मुदत / प्राधान्य')}</small><b>${esc(sel.due ? datefmt(sel.due) : (sel.mobile || '—'))}</b></div>
             </div>`)
         : detTab === 'evidence'
-        ? proofGalleryHtml(sel, relTasks)
+        ? `${k === 'c' && ui.role === 'grievance' && sel.status === 'review' ? SV().comparePhotosHtml(sel) : ''}${proofGalleryHtml(sel, relTasks)}`
         : detTab === 'related'
         ? ((k === 't' && linkedC ? SV().rowHtml(linkedC, 'c') : relTasks.map(tk => SV().rowHtml(tk, 't')).join('')) || `<p class="muted">${t('No linked records.', 'संबंधित नोंदी नाहीत.')}</p>`)
         : timelineHtml(sel);
@@ -270,12 +271,37 @@ window.AMCStaffFlow = (() => {
       </section>`;
     }
 
+    const wsTotal = list.length;
+    if (wsIdx >= wsTotal) wsIdx = Math.max(0, wsTotal - 1);
+    const wsPageSize = 8;
+    const wsPages = Math.max(1, Math.ceil(wsTotal / wsPageSize));
+    const wsPage = Math.min(wsPages - 1, Math.floor(wsIdx / wsPageSize));
+    const wsShown = !wsTotal ? [] : wsMode === 'cards' ? [list[wsIdx]] : list.slice(wsPage * wsPageSize, (wsPage + 1) * wsPageSize);
+
     return SV().pageHead(title, '', createBtn) +
       `<div class="workspace ${showDet ? 'show-detail' : 'show-list'}">
         <section class="record-list">
           <div class="inbox-tabs">${tabs.map(([s, l]) => `<button type="button" class="inbox-tab ${ui.statusFilter === s ? 'active' : ''}" onclick="AMCStaffFlow.setFilter('${k}','${s}')">${l}</button>`).join('')}</div>
           <div class="toolbar"><input type="search" value="${esc(ui.filter)}" oninput="AMCStaffFlow.setSearch(this.value)" placeholder="${t('Search...', 'शोधा...')}"></div>
-          <div class="record-items">${list.map(x => `<button type="button" class="record-row ${ui.detailId === x.id ? 'selected' : ''}" onclick="AMCStaffFlow.selectRecord('${k}','${esc(x.id)}')">
+          <div style="padding:8px 10px;border-bottom:1px solid var(--line)">
+            <div class="agenda-bar" style="margin-bottom:${(wsMode === 'cards' && wsTotal > 1) || (wsMode === 'list' && wsPages > 1) ? '8px' : '0'}">
+              <span>${wsTotal} ${t('items', 'नोंदी')}</span>
+              <div class="agenda-switch">
+                <button type="button" aria-pressed="${wsMode === 'cards'}" onclick="AMCStaffFlow.setWsMode('cards')">${t('Cards', 'कार्ड')}</button>
+                <button type="button" aria-pressed="${wsMode === 'list'}" onclick="AMCStaffFlow.setWsMode('list')">${t('List', 'यादी')}</button>
+              </div>
+            </div>
+            ${wsMode === 'cards' && wsTotal > 1 ? `<div class="agenda-pager" style="margin-bottom:0">
+              <button type="button" onclick="AMCStaffFlow.stepWs(-1)" ${wsIdx === 0 ? 'disabled' : ''} aria-label="Previous">‹</button>
+              <span class="agenda-count">${wsIdx + 1} / ${wsTotal}</span>
+              <button type="button" onclick="AMCStaffFlow.stepWs(1)" ${wsIdx >= wsTotal - 1 ? 'disabled' : ''} aria-label="Next">›</button>
+            </div>` : wsMode === 'list' && wsPages > 1 ? `<div class="agenda-pager" style="margin-bottom:0">
+              <button type="button" onclick="AMCStaffFlow.stepWs(${-wsPageSize})" ${wsPage === 0 ? 'disabled' : ''} aria-label="Previous">‹</button>
+              <span class="agenda-count">${wsPage + 1} / ${wsPages}</span>
+              <button type="button" onclick="AMCStaffFlow.stepWs(${wsPageSize})" ${wsPage >= wsPages - 1 ? 'disabled' : ''} aria-label="Next">›</button>
+            </div>` : ''}
+          </div>
+          <div class="record-items">${wsShown.map(x => `<button type="button" class="record-row ${ui.detailId === x.id ? 'selected' : ''}" onclick="AMCStaffFlow.selectRecord('${k}','${esc(x.id)}')">
             <div class="record-row-top"><small>${esc(x.id)}</small>${badge(x.status)}</div>
             <b>${esc(k === 'c' ? SV().cname(x) : k === 'a' ? SV().aname(x) : SV().tname(x))}</b>
             <small>${esc(x.citizen || deptName(x.dept))}</small>
@@ -316,6 +342,13 @@ window.AMCStaffFlow = (() => {
       ? timelineHtml(sel)
       : (linkedTasks.map(tk => SV().rowHtml(tk, 't')).join('') || `<p class="muted">${t('No follow-up tasks yet.', 'पाठपुरावा कामे नाहीत.')}</p>`);
 
+    const qTotal = all.length;
+    if (qIdx >= qTotal) qIdx = Math.max(0, qTotal - 1);
+    const qPageSize = 8;
+    const qPages = Math.max(1, Math.ceil(qTotal / qPageSize));
+    const qPage = Math.min(qPages - 1, Math.floor(qIdx / qPageSize));
+    const qShown = !qTotal ? [] : qMode === 'cards' ? [all[qIdx]] : all.slice(qPage * qPageSize, (qPage + 1) * qPageSize);
+
     return SV().pageHead(t('Live cabin', 'थेट भेट कक्ष'), datefmt(today()), `<button type="button" class="btn small" onclick="AMCApp.goStaff('board')">🎟 ${t('Public token display', 'सार्वजनिक टोकन फलक')}</button>`) +
       `<div class="cabin-strip">
         <div><small>${t('Now serving', 'सध्या सुरू')}</small><strong>${esc(cur?.token || '—')}</strong></div>
@@ -326,7 +359,25 @@ window.AMCStaffFlow = (() => {
       <div class="cabin-layout ${ui.cabinDetail ? 'show-detail' : 'show-list'}">
         <section class="panel cabin-queue-wrap" style="padding:0;overflow:hidden">
           <div class="panel-head" style="padding:14px 16px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('Visitor queue', 'अभ्यागत रांग')}</h2></div>
-          ${all.map(x => `<button type="button" class="record-row ${x.id === ui.cabinId ? 'selected' : ''}" onclick="AMCStaffFlow.pickCabin('${esc(x.id)}')">
+          <div style="padding:8px 12px;border-bottom:1px solid var(--line)">
+            <div class="agenda-bar" style="margin-bottom:${(qMode === 'cards' && qTotal > 1) || (qMode === 'list' && qPages > 1) ? '8px' : '0'}">
+              <span>${qTotal} ${t('items', 'नोंदी')}</span>
+              <div class="agenda-switch">
+                <button type="button" aria-pressed="${qMode === 'cards'}" onclick="AMCStaffFlow.setQueueMode('cards')">${t('Cards', 'कार्ड')}</button>
+                <button type="button" aria-pressed="${qMode === 'list'}" onclick="AMCStaffFlow.setQueueMode('list')">${t('List', 'यादी')}</button>
+              </div>
+            </div>
+            ${qMode === 'cards' && qTotal > 1 ? `<div class="agenda-pager" style="margin-bottom:0">
+              <button type="button" onclick="AMCStaffFlow.stepQueue(-1)" ${qIdx === 0 ? 'disabled' : ''} aria-label="Previous">‹</button>
+              <span class="agenda-count">${qIdx + 1} / ${qTotal}</span>
+              <button type="button" onclick="AMCStaffFlow.stepQueue(1)" ${qIdx >= qTotal - 1 ? 'disabled' : ''} aria-label="Next">›</button>
+            </div>` : qMode === 'list' && qPages > 1 ? `<div class="agenda-pager" style="margin-bottom:0">
+              <button type="button" onclick="AMCStaffFlow.stepQueue(${-qPageSize})" ${qPage === 0 ? 'disabled' : ''} aria-label="Previous">‹</button>
+              <span class="agenda-count">${qPage + 1} / ${qPages}</span>
+              <button type="button" onclick="AMCStaffFlow.stepQueue(${qPageSize})" ${qPage >= qPages - 1 ? 'disabled' : ''} aria-label="Next">›</button>
+            </div>` : ''}
+          </div>
+          ${qShown.map(x => `<button type="button" class="record-row ${x.id === ui.cabinId ? 'selected' : ''}" onclick="AMCStaffFlow.pickCabin('${esc(x.id)}')">
             <div class="record-row-top"><b>${esc(x.token || x.time)} · ${esc(x.citizen)}</b>${badge(x.status)}</div>
             <small>${esc(SV().aname(x))}</small>
           </button>`).join('') || `<div style="padding:20px" class="muted">${t('No appointments today.', 'आज भेटी नाहीत.')}</div>`}
@@ -457,8 +508,48 @@ window.AMCStaffFlow = (() => {
   }
 
   function renderSettings() {
+    const tab = settingTab || 'general';
+    const tabs = [
+      ['general', t('General', 'सामान्य')],
+      ['departments', t('Departments', 'विभाग')],
+      ['roles', t('Roles & SLA', 'भूमिका व मुदत')],
+      ['demo', t('Demo data', 'नमुना माहिती')]
+    ];
+    const body = tab === 'general'
+      ? `<div style="display:grid;gap:12px">
+          <h2>${esc(t(state.settings.city, state.settings.cityMr))}</h2>
+          <div class="detail-grid">
+            <div><small>${t('Default SLA target', 'मूळ मुदत')}</small><b>${state.settings.sla} ${t('days', 'दिवस')}</b></div>
+            <div><small>${t('Active wards', 'सक्रिय प्रभाग')}</small><b>${depts.length ? '14' : '—'}</b></div>
+          </div>
+          <div class="staff-actions"><button type="button" class="btn primary" onclick="AMCStaffFlow.editSettingsModal()">${t('Edit configuration', 'मांडणी बदला')}</button></div>
+        </div>`
+      : tab === 'departments'
+      ? `<div style="display:grid;gap:10px">
+          <h2>${t('Departments', 'विभाग')}</h2>
+          ${depts.map(d => {
+            const open = state.complaints.filter(c => c.dept === d.id && c.status !== 'resolved').length;
+            return `<div class="list-row"><div><b>${esc(deptName(d.id))}</b><small>${esc(d.id.toUpperCase())}</small></div><span class="chip">${open} ${t('open', 'प्रलंबित')}</span></div>`;
+          }).join('')}
+        </div>`
+      : tab === 'roles'
+      ? `<div style="display:grid;gap:10px">
+          <h2>${t('Roles & SLA', 'भूमिका व मुदत')}</h2>
+          ${roles.map(r => `<div class="list-row"><div><b>${esc(roleName(r.id))}</b><small>${esc(personName(r.id))}</small></div><span class="chip">${esc(r.id)}</span></div>`).join('')}
+        </div>`
+      : `<div style="display:grid;gap:12px">
+          <h2>${t('Demo data', 'नमुना माहिती')}</h2>
+          <p class="muted">${t('Restore all complaints, appointments, tasks, and notifications back to the initial demonstration seed.', 'सर्व तक्रारी, भेटी, कामे आणि सूचना मूळ नमुना स्थितीवर परत आणा.')}</p>
+          <div class="staff-actions"><button type="button" class="btn danger" onclick="AMCStaffFlow.resetDemo()">${t('Reset all demo data', 'सर्व नमुना माहिती रीसेट करा')}</button></div>
+        </div>`;
+
     return SV().pageHead(t('Administration', 'प्रशासन'), t('Municipal settings & demo reset.', 'पालिका मांडणी व डेमो रीसेट.')) +
-      `<section class="panel" style="display:grid;gap:12px"><h2>${esc(t(state.settings.city, state.settings.cityMr))}</h2><small>${t('Default SLA target:', 'मूळ मुदत:')} ${state.settings.sla} ${t('days', 'दिवस')}</small><div class="staff-actions"><button type="button" class="btn primary" onclick="AMCStaffFlow.editSettingsModal()">${t('Edit configuration', 'मांडणी बदला')}</button><button type="button" class="btn danger" onclick="AMCStaffFlow.resetDemo()">${t('Reset all demo data', 'सर्व नमुना माहिती रीसेट करा')}</button></div></section>`;
+      `<div class="settings-layout">
+        <nav class="panel settings-nav" aria-label="Settings sections">
+          ${tabs.map(([id, label]) => `<button type="button" class="settings-tab ${tab === id ? 'active' : ''}" onclick="AMCStaffFlow.setSettingTab('${id}')">${esc(label)}</button>`).join('')}
+        </nav>
+        <section class="panel">${body}</section>
+      </div>`;
   }
 
   function renderAudit() {
@@ -1007,13 +1098,19 @@ window.AMCStaffFlow = (() => {
     selectRecord: (k, id) => { ui.detailId = id; ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
     backToList: k => { ui.staffPage = k === 'c' ? 'complaints' : k === 'a' ? 'appointments' : 'tasks'; window.AMCApp.render(); },
     setDetailTab: tab => { ui.detailTab = tab; window.AMCApp.render(); },
-    setFilter: (k, s) => { ui.statusFilter = s; window.AMCApp.render(); },
+    setFilter: (k, s) => { ui.statusFilter = s; wsIdx = 0; window.AMCApp.render(); },
+    setWsMode: m => { wsMode = m; wsIdx = 0; window.AMCApp.render(); },
+    stepWs: d => { wsIdx = Math.max(0, wsIdx + d); window.AMCApp.render(); },
+    setQueueMode: m => { qMode = m; qIdx = 0; window.AMCApp.render(); },
+    stepQueue: d => { qIdx = Math.max(0, qIdx + d); window.AMCApp.render(); },
+    openSettingsTab: tab => { settingTab = tab || 'general'; ui.staffPage = 'settings'; window.AMCApp.render(); },
+    setSettingTab: tab => { settingTab = tab || 'general'; window.AMCApp.render(); },
     setRepQuery: q => { repQuery = q; repIdx = 0; const el = document.getElementById('repDeptBody'); if (el) el.innerHTML = repDeptBodyHtml(); },
     setRepMode: m => { repMode = m; const el = document.getElementById('repDeptBody'); if (el) el.innerHTML = repDeptBodyHtml(); },
     stepRep: d => { repIdx += d; const el = document.getElementById('repDeptBody'); if (el) el.innerHTML = repDeptBodyHtml(); },
     jumpRep: v => { repIdx = Math.max(0, Math.floor(Number(v) || 1) - 1); const el = document.getElementById('repDeptBody'); if (el) el.innerHTML = repDeptBodyHtml(); },
-    reportDrill: d => { ui.staffPage = 'complaints'; ui.deptFilter = d; ui.statusFilter = ''; window.AMCApp.render(); },
-    setSearch: s => { ui.filter = s; window.AMCApp.render(); },
+    reportDrill: d => { ui.staffPage = 'complaints'; ui.deptFilter = d; ui.statusFilter = ''; wsIdx = 0; window.AMCApp.render(); },
+    setSearch: s => { ui.filter = s; wsIdx = 0; window.AMCApp.render(); },
     pickCabin: id => { ui.cabinId = id; ui.cabinDetail = true; ui.v4CabTab = 'brief'; window.AMCApp.render(); },
     backCabin: () => { ui.cabinDetail = false; window.AMCApp.render(); },
     setCabTab: tab => { ui.v4CabTab = tab; window.AMCApp.render(); },

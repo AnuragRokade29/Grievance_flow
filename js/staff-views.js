@@ -10,6 +10,48 @@ window.AMCStaffViews = (() => {
   const activeQueue = () => state.appointments.filter(a => a.status === 'waiting').sort((a, b) => (a.token || '').localeCompare(b.token || ''));
   const serving = () => state.appointments.find(a => a.status === 'serving');
   let agendaMode = 'cards', agendaIdx = 0, offCaseMode = 'cards', offCaseIdx = 0, offCaseQuery = '';
+  let paSchedMode = 'cards', paSchedIdx = 0, paArrMode = 'cards', paArrIdx = 0, hdReqMode = 'cards', hdReqIdx = 0;
+
+  function shiftDayStr(d, n) {
+    const dt = new Date(d + 'T12:00:00');
+    dt.setDate(dt.getDate() + n);
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function monSunWeek(anchorStr) {
+    const anchor = new Date(anchorStr + 'T12:00:00');
+    const start = new Date(anchor);
+    start.setDate(anchor.getDate() - ((anchor.getDay() + 6) % 7));
+    return Array.from({ length: 7 }, (_, i) => {
+      const dt = new Date(start);
+      dt.setDate(start.getDate() + i);
+      return { d: dt.toISOString().slice(0, 10), wd: dt.toLocaleDateString(ui.lang === 'mr' ? 'mr-IN' : 'en-IN', { weekday: 'short' }), num: dt.getDate() };
+    });
+  }
+
+  function pagerControls(total, idx, mode, modeFn, stepFn) {
+    if (!total) return '';
+    return `<div class="agenda-bar">
+        <span class="muted">${total} ${t(total === 1 ? 'item' : 'items', 'नोंदी')}</span>
+        <div class="agenda-switch">
+          <button type="button" aria-pressed="${mode === 'cards'}" onclick="${modeFn}('cards')">${t('Cards', 'कार्ड')}</button>
+          <button type="button" aria-pressed="${mode === 'list'}" onclick="${modeFn}('list')">${t('List', 'यादी')}</button>
+        </div>
+      </div>
+      ${mode === 'cards' && total > 1 ? `<div class="agenda-pager">
+        <button type="button" aria-label="${t('Previous', 'मागील')}" onclick="${stepFn}(-1)">‹</button>
+        <div class="agenda-progress"><span>${idx + 1} / ${total}</span><div class="agenda-track"><i style="width:${Math.round(((idx + 1) / total) * 100)}%"></i></div></div>
+        <button type="button" aria-label="${t('Next', 'पुढील')}" onclick="${stepFn}(1)">›</button>
+      </div>` : ''}`;
+  }
+
+  function comparePhotosHtml(c) {
+    const photos = [...(c.photos || []), ...state.tasks.filter(tk => tk.link === c.id).flatMap(tk => tk.photos || [])];
+    return `<div class="nm-compare">${[['before', t('Before', 'पूर्वी')], ['after', t('After', 'नंतर')]].map(([stage, label]) => {
+      const p = photos.filter(x => x.stage === stage && x.src).at(-1);
+      return `<div><span>${label}</span>${p ? `<img src="${esc(p.src)}" alt="${esc(label)}">` : `<div class="nm-nophoto">📷<small>${t('No photo uploaded', 'फोटो उपलब्ध नाही')}</small></div>`}</div>`;
+    }).join('')}</div>`;
+  }
 
   const cView = () => state.complaints.filter(c => {
     if (ui.role === 'nagarsevak' || ui.role === 'ward') return c.ward === '14' || c.ward === '12';
@@ -101,39 +143,78 @@ window.AMCStaffViews = (() => {
   }
 
   function paHome() {
-    const all = aView(), dayList = all.filter(a => a.date === ui.v4Day), q = activeQueue();
-    const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(i), dt = new Date(d + 'T12:00:00'); return { d, wd: dt.toLocaleDateString(ui.lang === 'mr' ? 'mr-IN' : 'en-IN', { weekday: 'short' }), num: dt.getDate(), cnt: all.filter(a => a.date === d).length }; });
+    const all = aView(), dayList = all.filter(a => a.date === ui.v4Day).sort((a, b) => a.time.localeCompare(b.time)), q = activeQueue();
+    const week = monSunWeek(ui.v4Day);
+    const sIdx = dayList.length ? ((paSchedIdx % dayList.length) + dayList.length) % dayList.length : 0;
+    const schedShown = paSchedMode === 'cards' && dayList.length ? [dayList[sIdx]] : dayList;
+    const aIdx = q.length ? ((paArrIdx % q.length) + q.length) % q.length : 0;
+    const arrShown = paArrMode === 'cards' && q.length ? [q[aIdx]] : q;
+    const schedRow = a => `<div class="list-row"><button type="button" class="list-row-main" style="text-align:left;border:0;background:none;padding:0" onclick="AMCStaffFlow.openRecord('a','${esc(a.id)}')"><small>${esc(a.time)} · ${esc(a.id)}</small><strong>${esc(a.citizen)}</strong><small>${esc(aname(a))}</small></button><div class="staff-actions">${badge(a.status)}${a.status === 'confirmed' && a.date === today() ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button>` : ''}</div></div>`;
+    const arrRow = a => `<button type="button" class="pa-arrival-row" onclick="AMCStaffFlow.openRecord('a','${esc(a.id)}')"><span class="pa-token">${esc(a.token || a.time)}</span><span class="list-row-main"><strong>${esc(a.citizen)}</strong><small>${esc(aname(a))}</small></span><span>›</span></button>`;
+
     return pageHead(t('Office calendar', 'कार्यालयीन दिनदर्शिका'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book a visit', 'भेट नोंदवा')}</button>`) +
       `<div class="staff-split">
-        <section class="panel">
-          <div class="panel-head"><h2>${datefmt(ui.v4Day)}</h2><input type="date" value="${ui.v4Day}" onchange="AMCStaffViews.setDay(this.value)" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:10px"></div>
-          <div class="v-dates" style="margin-bottom:12px">${week.map(w => `<button type="button" aria-pressed="${w.d === ui.v4Day}" onclick="AMCStaffViews.setDay('${w.d}')"><span>${w.wd}</span><b>${w.num}</b><small>${w.cnt || '·'}</small></button>`).join('')}</div>
-          ${dayList.map(a => `<div class="list-row"><span class="list-row-main"><small>${esc(a.time)} · ${esc(a.id)}</small><strong>${esc(a.citizen)}</strong><small>${esc(aname(a))}</small></span><div class="staff-actions">${badge(a.status)}${a.status === 'confirmed' && a.date === today() ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button>` : ''}</div></div>`).join('') || `<p class="muted">${t('No appointments for this date.', 'या दिवशी भेटी नाहीत.')}</p>`}
+        <section class="panel" style="padding:0;overflow:hidden">
+          <div class="panel-head" style="padding:14px 16px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('Schedule', 'भेटीचे वेळापत्रक')}</h2><input type="date" aria-label="${t('Calendar date', 'दिनांक')}" value="${ui.v4Day}" onchange="AMCStaffViews.setDay(this.value)" style="padding:6px 10px;border:1px solid var(--line-strong);border-radius:10px;font-size:13px"></div>
+          <div class="pa-calnav">
+            <button type="button" aria-label="${t('Previous day', 'मागील दिवस')}" onclick="AMCStaffViews.shiftDay(-1)">‹</button>
+            <b>${datefmt(ui.v4Day)}</b>
+            <button type="button" aria-label="${t('Next day', 'पुढील दिवस')}" onclick="AMCStaffViews.shiftDay(1)">›</button>
+            <button type="button" class="link-btn" onclick="AMCStaffViews.setDay('${today()}')">${t('Today', 'आज')}</button>
+          </div>
+          <div class="pa-week">${week.map(w => { const has = all.some(a => a.date === w.d); return `<button type="button" aria-pressed="${w.d === ui.v4Day}" onclick="AMCStaffViews.setDay('${w.d}')"><span>${w.wd}</span><b>${w.num}</b><i class="${has ? 'marked' : ''}"></i></button>`; }).join('')}</div>
+          <div style="padding:12px 16px">
+            ${dayList.length ? `${pagerControls(dayList.length, sIdx, paSchedMode, 'AMCStaffViews.setPaSchedMode', 'AMCStaffViews.stepPaSched')}${schedShown.map(schedRow).join('')}` : `<p class="muted" style="text-align:center;padding:14px 0">${t('No records found.', 'नोंदी सापडल्या नाहीत.')}</p>`}
+          </div>
         </section>
         <div class="staff-stack">
-          <section class="panel" style="background:var(--ink);color:#fff"><small style="color:#CBD5E1">${t('Live visitor queue', 'थेट अभ्यागत रांग')}</small><strong style="display:block;font-size:38px;margin:4px 0">${q.length}</strong><button type="button" class="btn primary" onclick="AMCApp.goStaff('queue')">${t('Manage queue', 'रांग व्यवस्थापन')}</button></section>
-          <section class="panel"><div class="panel-head"><h2>${t('Pending follow-ups', 'प्रलंबित पाठपुरावा')}</h2></div>${tView().filter(activeT).map(tk => rowHtml(tk, 't')).join('') || `<p class="muted">—</p>`}</section>
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Live arrivals', 'थेट आगमन')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('queue')">${t('Manage queue', 'रांग व्यवस्थापन')} ›</button></div>
+            ${q.length ? `${pagerControls(q.length, aIdx, paArrMode, 'AMCStaffViews.setPaArrMode', 'AMCStaffViews.stepPaArr')}<div class="pa-arrivals">${arrShown.map(arrRow).join('')}</div>` : `<p class="muted" style="text-align:center;padding:12px 0">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
+          <section class="panel" style="padding:0;overflow:hidden">
+            <div class="panel-head" style="padding:16px 18px 12px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('Quick actions', 'जलद कृती')}</h2></div>
+            <button type="button" class="nm-action-row" onclick="AMCApp.goStaff('appointments')"><span class="nm-action-ico">📅</span><div><b>${t('Book or reschedule', 'भेट नोंदवा किंवा बदला')}</b></div><span>›</span></button>
+            <button type="button" class="nm-action-row" onclick="AMCStaffFlow.newComplaintJourney()"><span class="nm-action-ico">📄</span><div><b>${t('Register a grievance', 'तक्रार नोंदवा')}</b></div><span>›</span></button>
+            <button type="button" class="nm-action-row" onclick="AMCApp.goStaff('tasks')"><span class="nm-action-ico">☑️</span><div><b>${t('Follow-up directions', 'पाठपुरावा निर्देश')}</b></div><span>›</span></button>
+          </section>
         </div>
       </div>`;
   }
 
   function helpdeskHome() {
     const qStr = ui.v4Search.trim().toLowerCase();
-    const cs = cView().filter(x => !qStr || JSON.stringify(x).toLowerCase().includes(qStr));
+    const cs = cView().filter(x => !qStr || [x.citizen, x.mobile, x.id, cname(x)].join(' ').toLowerCase().includes(qStr));
     const booked = aView().filter(a => a.date === today() && a.status === 'confirmed');
-    return pageHead(t('Service counter', 'नागरिक सेवा कक्ष'), datefmt(today()), `<button type="button" class="btn" onclick="AMCApp.goStaff('board')">${t('Public display', 'सार्वजनिक फलक')}</button>`) +
+    const q = activeQueue();
+    const cIdx = cs.length ? ((hdReqIdx % cs.length) + cs.length) % cs.length : 0;
+    const shownCs = hdReqMode === 'cards' && cs.length ? [cs[cIdx]] : cs.slice(0, 8);
+    return pageHead(t('Citizen service counter', 'नागरिक सेवा कक्ष'), datefmt(today()), `<button type="button" class="btn" onclick="AMCApp.goStaff('board')">${t('Public display', 'सार्वजनिक फलक')}</button>`) +
       `<div class="staff-split">
         <div class="staff-stack">
           <section class="panel-action" style="display:grid;gap:12px">
-            <div><div class="panel-kicker">${t('WALK-IN INTAKE', 'प्रत्यक्ष नोंदणी')}</div><h2>${t('Find a citizen or request', 'नागरिक किंवा अर्ज शोधा')}</h2></div>
-            <input type="search" value="${esc(ui.v4Search)}" oninput="AMCStaffViews.setSearch(this.value)" placeholder="${t('Name, mobile or reference number', 'नाव, मोबाइल किंवा क्रमांक')}" style="height:44px;padding:0 12px;border:1.5px solid var(--accent-border);border-radius:14px;background:#fff">
-            <div class="staff-actions"><button type="button" class="btn primary" onclick="AMCStaffFlow.newComplaintJourney()">+ ${t('Register complaint', 'तक्रार नोंदवा')}</button><button type="button" class="btn" onclick="AMCStaffFlow.newAppointmentModal()">${t('Book appointment', 'भेट नोंदवा')}</button></div>
+            <h2>${t('Who are you helping?', 'आपण कोणाला मदत करत आहात?')}</h2>
+            <input type="search" aria-label="${t('Find citizen', 'नागरिक शोधा')}" value="${esc(ui.v4Search)}" oninput="AMCStaffViews.setSearch(this.value)" placeholder="${t('Name, phone or request number', 'नाव, फोन किंवा तक्रार क्रमांक')}" style="height:44px;padding:0 12px;border:1.5px solid var(--accent-border);border-radius:12px;background:#fff">
+            <div class="nm-counter-actions">
+              <button type="button" onclick="AMCStaffFlow.newComplaintJourney()"><span>➕</span><b>${t('New complaint', 'नवीन तक्रार')}</b></button>
+              <button type="button" onclick="AMCStaffFlow.newAppointmentModal()"><span>📅</span><b>${t('Book visit', 'भेट नोंदवा')}</b></button>
+              <button type="button" onclick="AMCApp.goStaff('appointments')"><span>🎟️</span><b>${t('Check in', 'हजेरी')}</b></button>
+            </div>
           </section>
-          <section class="panel"><div class="panel-head"><h2>${t('Citizen requests', 'नागरिक अर्ज')}</h2></div>${cs.slice(0, 5).map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section>
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Citizen requests', 'नागरिकांच्या तक्रारी')}</h2></div>
+            ${cs.length ? `${pagerControls(cs.length, cIdx, hdReqMode, 'AMCStaffViews.setHdMode', 'AMCStaffViews.stepHd')}${shownCs.map(c => rowHtml(c, 'c')).join('')}` : `<p class="muted" style="text-align:center;padding:12px 0">${t('No matching citizen or request.', 'नागरिक किंवा तक्रार सापडली नाही.')}</p>`}
+          </section>
         </div>
         <div class="staff-stack">
-          <section class="panel" style="background:var(--ink);color:#fff"><small style="color:#CBD5E1">${t('Now serving', 'सध्या सुरू')}</small><strong style="display:block;font-size:38px;margin:4px 0">${esc(serving()?.token || '—')}</strong><button type="button" class="btn primary" onclick="AMCApp.goStaff('queue')">${t('Live queue', 'थेट रांग')}</button></section>
-          <section class="panel"><div class="panel-head"><h2>${t('Arrivals to check in', 'हजेरी बाकी')}</h2></div>${booked.map(a => `<div class="list-row"><span class="list-row-main"><strong>${esc(a.citizen)}</strong><small>${esc(a.time)}</small></span><button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button></div>`).join('') || `<p class="muted">${t('All checked in.', 'सर्व हजर आहेत.')}</p>`}</section>
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Expected visitors', 'अपेक्षित नागरिक')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('appointments')">${t('All visits', 'सर्व भेटी')} ›</button></div>
+            ${booked.map(a => `<div class="list-row"><span class="list-row-main"><strong>${esc(a.citizen)}</strong><small>${esc(a.time)} · ${esc(aname(a))}</small></span><button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button></div>`).join('') || `<p class="muted">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Waiting now', 'सध्या प्रतीक्षेत')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('queue')">${t('Queue', 'रांग')} ›</button></div>
+            ${q.length ? `<div class="pa-arrivals">${q.map(a => `<button type="button" class="pa-arrival-row" onclick="AMCStaffFlow.openRecord('a','${esc(a.id)}')"><span class="pa-token">${esc(a.token || a.time)}</span><span class="list-row-main"><strong>${esc(a.citizen)}</strong><small>${esc(aname(a))}</small></span><span>›</span></button>`).join('')}</div>` : `<p class="muted">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
         </div>
       </div>`;
   }
@@ -234,16 +315,65 @@ window.AMCStaffViews = (() => {
 
   function wardHome() {
     const cs = cView(), op = cs.filter(activeC);
-    return pageHead(t('Ward operations', 'प्रभाग कामकाज'), `${t('Ward 14 / 12', 'प्रभाग १४ / १२')} · ${datefmt(today())}`, `<button type="button" class="btn primary" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Assign work', 'काम सोपवा')}</button>`) +
-      `<div class="metric-rail"><button type="button" class="metric-card" onclick="AMCApp.goStaff('complaints')"><span>${t('Open cases', 'सुरू तक्रारी')}</span><strong>${op.length}</strong></button><button type="button" class="metric-card red" onclick="AMCApp.goStaff('reports')"><span>${t('Overdue', 'मुदतबाह्य')}</span><strong>${op.filter(overdue).length}</strong></button><button type="button" class="metric-card green" onclick="AMCApp.goStaff('tasks')"><span>${t('Active work', 'सुरू कामे')}</span><strong>${tView().filter(activeT).length}</strong></button></div>` +
-      `<div class="staff-twocol"><section class="panel"><div class="panel-head"><h2>${t('Ward complaints', 'प्रभाग तक्रारी')}</h2></div>${op.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section><section class="panel"><div class="panel-head"><h2>${t('Ward work orders', 'प्रभाग कामे')}</h2></div>${tView().map(tk => rowHtml(tk, 't')).join('') || `<p class="muted">—</p>`}</section></div>`;
+    const sortedOpen = [...op].sort((a, b) => Number(overdue(b)) - Number(overdue(a)));
+    const areas = mapGroups(cs);
+    return pageHead(t('Ward operations', 'प्रभाग कामकाज'), `${t('Ward 14 / 12 · Amravati', 'प्रभाग १४ / १२ · अमरावती')} · ${datefmt(today())}`, `<button type="button" class="btn primary" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Assign work', 'काम सोपवा')}</button>`) +
+      `<div class="nm-wardband">
+        <div><small>${t('Open issues', 'सुरू तक्रारी')}</small><b>${op.length}</b></div>
+        <div><small>${t('Overdue', 'मुदत संपली')}</small><b>${op.filter(overdue).length}</b></div>
+        <div><small>${t('Resolved', 'निराकरण')}</small><b>${cs.length - op.length}</b></div>
+      </div>` +
+      `<div class="staff-split">
+        <div class="staff-stack">
+          ${mapPreview(cs)}
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Needs attention', 'लक्ष आवश्यक')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('complaints')">${t('All cases', 'सर्व तक्रारी')} ›</button></div>
+            ${sortedOpen.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
+        </div>
+        <div class="staff-stack">
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Ward work', 'प्रभागातील कामे')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('tasks')">${t('All work', 'सर्व कामे')} ›</button></div>
+            ${tView().map(tk => rowHtml(tk, 't')).join('') || `<p class="muted">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
+          <section class="panel" style="padding:0;overflow:hidden">
+            <div class="panel-head" style="padding:16px 18px 12px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('Locality summary', 'परिसर आढावा')}</h2></div>
+            ${areas.map(g => `<button type="button" class="nm-area-row" onclick="AMCStaffViews.selectMapLoc('${esc(g.loc)}', true)"><span>📍 ${esc(g.loc)}</span><b>${g.open} ${t('open', 'सुरू')}</b><span>›</span></button>`).join('') || `<p class="muted" style="padding:14px">—</p>`}
+          </section>
+        </div>
+      </div>`;
   }
 
   function grievanceHome() {
-    const cs = cView(), rev = cs.filter(c => c.status === 'review'), late = cs.filter(overdue);
-    return pageHead(t('Resolution quality', 'निराकरण गुणवत्ता'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCApp.goStaff('complaints')">${t('Grievance inbox', 'तक्रार यादी')}</button>`) +
-      `<div class="panel-purple"><small style="color:var(--purple);font-weight:800;letter-spacing:0.05em">${t('REVIEW QUEUE', 'पडताळणी रांग')}</small><strong style="display:block;font-size:32px;color:var(--purple);margin-top:4px">${rev.length} ${t('awaiting verification', 'पडताळणी बाकी')}</strong></div>` +
-      `<div class="staff-twocol"><section class="panel-action"><div class="panel-head"><div><div class="panel-kicker">${t('READY', 'तयार')}</div><h2>${t('Ready for review', 'पडताळणीस तयार')}</h2></div></div>${rev.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section><section class="panel-urgent"><div class="panel-head"><div><div class="panel-kicker">${t('SLA BREACH', 'मुदतबाह्य')}</div><h2>${t('Overdue cases', 'मुदतबाह्य तक्रारी')}</h2></div></div>${late.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section></div>`;
+    const cs = cView(), rev = cs.filter(c => c.status === 'review'), cur = rev[0];
+    const escCases = cs.filter(c => overdue(c) || c.status === 'reopened');
+    return pageHead(t('Resolution review', 'निराकरण पडताळणी'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCApp.goStaff('complaints','review')">${t('Open review inbox', 'पडताळणी कक्ष')}</button>`) +
+      `<div class="staff-split">
+        <div class="staff-stack">
+          <section class="panel" style="display:grid;gap:12px">
+            <div class="panel-head" style="margin:0"><span>${t('Ready for review', 'पडताळणीस तयार')}</span><strong style="font-size:26px">${rev.length}</strong></div>
+            ${cur ? `
+              <div>
+                <h2 style="font:700 20px/1.25 var(--font-display)">${esc(cname(cur))}</h2>
+                <small class="muted">${esc(cur.location)} · ${esc(cur.id)}</small>
+              </div>
+              ${comparePhotosHtml(cur)}
+              <button type="button" class="btn primary" onclick="AMCStaffFlow.openRecord('c','${esc(cur.id)}')">✓ ${t('Inspect evidence & decide', 'पुरावा तपासा व निर्णय घ्या')}</button>
+            ` : `<p class="muted" style="text-align:center;padding:14px 0">${t('No cases waiting for verification. Completed work will appear here for review.', 'पडताळणीसाठी तक्रारी नाहीत.')}</p>`}
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Review queue', 'पडताळणी रांग')}</h2></div>
+            ${rev.slice(1).map(c => rowHtml(c, 'c')).join('') || `<p class="muted">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
+        </div>
+        <div class="staff-stack">
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Escalations & reopened cases', 'वरिष्ठ व पुन्हा सुरू तक्रारी')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('complaints')">${t('All cases', 'सर्व तक्रारी')} ›</button></div>
+            ${escCases.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
+          ${mapPreview(cs)}
+        </div>
+      </div>`;
   }
 
   const isClosed = c => ['resolved', 'closed'].includes(c.status);
@@ -380,8 +510,24 @@ window.AMCStaffViews = (() => {
   }
 
   function adminHome() {
-    return pageHead(t('Administration', 'प्रशासन'), t('Municipal configuration', 'पालिका मांडणी'), `<button type="button" class="btn primary" onclick="AMCApp.goStaff('settings')">${t('Edit configuration', 'मांडणी बदला')}</button>`) +
-      `<div class="staff-twocol"><section class="panel"><h2>${esc(t(state.settings.city, state.settings.cityMr))}</h2><p class="muted" style="margin:8px 0">${Object.keys(window.AMC.depts).length} ${t('departments', 'विभाग')} · 20 ${t('wards', 'प्रभाग')}</p><button type="button" class="btn danger small" onclick="AMCStaffFlow.resetDemo()">${t('Reset demo data', 'नमुना माहिती रीसेट करा')}</button></section><section class="panel"><div class="panel-head"><h2>${t('Quick links', 'जलद दुवे')}</h2></div><button type="button" class="list-row" onclick="AMCApp.goStaff('reports')"><b>${t('Service performance', 'सेवा कामगिरी')}</b><span>›</span></button><button type="button" class="list-row" onclick="AMCApp.goStaff('audit')"><b>${t('Activity log', 'कृती नोंद')}</b><span>›</span></button></section></div>`;
+    const deptCount = Object.keys(window.AMC.depts).length;
+    const roleCount = Object.keys(window.AMC.roles).length;
+    return pageHead(t('Organization settings', 'संस्था मांडणी'), esc(t(state.settings.city, state.settings.cityMr))) +
+      `<div class="staff-stack" style="max-width:850px">
+        <div class="nm-org"><span class="nm-org-ico">🏛️</span><div><h2>${esc(t(state.settings.city, state.settings.cityMr))}</h2><small>${t('Demonstration organization', 'नमुना संस्था')}</small></div></div>
+        <section class="panel" style="padding:0;overflow:hidden">
+          <div class="panel-head" style="padding:16px 18px 12px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('Organization', 'संस्था')}</h2></div>
+          <button type="button" class="nm-action-row" onclick="AMCStaffFlow.openSettingsTab('general')"><span class="nm-action-ico">🏛️</span><div><b>${t('Municipality information', 'महानगरपालिका माहिती')}</b><small>${t('Name and resolution targets', 'नाव व निराकरण लक्ष्य')}</small></div><span>›</span></button>
+          <button type="button" class="nm-action-row" onclick="AMCStaffFlow.openSettingsTab('departments')"><span class="nm-action-ico">📄</span><div><b>${t('Department directory', 'विभाग निर्देशिका')}</b><small>${deptCount} ${t('departments', 'विभाग')}</small></div><span>›</span></button>
+          <button type="button" class="nm-action-row" onclick="AMCStaffFlow.openSettingsTab('roles')"><span class="nm-action-ico">👥</span><div><b>${t('Roles and access', 'भूमिका व प्रवेश')}</b><small>${roleCount} ${t('demo roles', 'नमुना भूमिका')}</small></div><span>›</span></button>
+        </section>
+        <section class="panel" style="padding:0;overflow:hidden">
+          <div class="panel-head" style="padding:16px 18px 12px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('System', 'प्रणाली')}</h2></div>
+          <button type="button" class="nm-action-row" onclick="AMCApp.goStaff('reports')"><span class="nm-action-ico">📊</span><div><b>${t('Reports', 'अहवाल')}</b></div><span>›</span></button>
+          <button type="button" class="nm-action-row" onclick="AMCApp.goStaff('audit')"><span class="nm-action-ico">🕒</span><div><b>${t('Activity history', 'कृती नोंद')}</b></div><span>›</span></button>
+          <button type="button" class="nm-action-row" onclick="AMCStaffFlow.openSettingsTab('demo')"><span class="nm-action-ico">⚙️</span><div><b>${t('Demo data', 'नमुना माहिती')}</b></div><span>›</span></button>
+        </section>
+      </div>`;
   }
 
   const dashboards = {
@@ -397,11 +543,18 @@ window.AMCStaffViews = (() => {
   };
 
   return {
-    cView, aView, tView, cname, aname, tname, activeQueue, serving, pageHead, rowHtml,
+    cView, aView, tView, cname, aname, tname, activeQueue, serving, pageHead, rowHtml, comparePhotosHtml,
     renderDashboard: () => (dashboards[ui.role] || commissionerHome)(),
     renderLocalMap,
-    setDay: d => { ui.v4Day = d; window.AMCApp.render(); },
-    setSearch: s => { ui.v4Search = s; window.AMCApp.render(); },
+    setDay: d => { ui.v4Day = d; paSchedIdx = 0; window.AMCApp.render(); },
+    shiftDay: n => { ui.v4Day = shiftDayStr(ui.v4Day, n); paSchedIdx = 0; window.AMCApp.render(); },
+    setPaSchedMode: m => { paSchedMode = m; window.AMCApp.render(); },
+    stepPaSched: d => { paSchedIdx += d; window.AMCApp.render(); },
+    setPaArrMode: m => { paArrMode = m; window.AMCApp.render(); },
+    stepPaArr: d => { paArrIdx += d; window.AMCApp.render(); },
+    setHdMode: m => { hdReqMode = m; window.AMCApp.render(); },
+    stepHd: d => { hdReqIdx += d; window.AMCApp.render(); },
+    setSearch: s => { ui.v4Search = s; hdReqIdx = 0; window.AMCApp.render(); },
     setMapFilter: f => { mapFilter = f; mapSelected = ''; window.AMCApp.render(); },
     setMapQuery: q => { mapQuery = q; mapSelected = ''; window.AMCApp.render(); },
     setAgendaMode: m => { agendaMode = m; window.AMCApp.render(); },
