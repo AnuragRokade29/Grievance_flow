@@ -1,0 +1,416 @@
+/* 9 Staff Role Dashboards (V4.0 Flows Styled in Main.dc Design) */
+window.AMCStaffViews = (() => {
+  const { esc, t, today, addDays, datefmt, deptName, roleName, personName, overdue, state, ui, badge } = window.AMC;
+
+  const activeC = c => !['resolved', 'closed'].includes(c.status);
+  const activeT = tk => !['done', 'verified'].includes(tk.status);
+  const cname = c => t(c.desc, c.descMr || c.desc);
+  const aname = a => t(a.purpose, a.purposeMr || a.purpose);
+  const tname = tk => t(tk.title, tk.titleMr || tk.title);
+  const activeQueue = () => state.appointments.filter(a => a.status === 'waiting').sort((a, b) => (a.token || '').localeCompare(b.token || ''));
+  const serving = () => state.appointments.find(a => a.status === 'serving');
+  let agendaMode = 'cards', agendaIdx = 0, offCaseMode = 'cards', offCaseIdx = 0, offCaseQuery = '';
+
+  const cView = () => state.complaints.filter(c => {
+    if (ui.role === 'nagarsevak' || ui.role === 'ward') return c.ward === '14' || c.ward === '12';
+    if (ui.role === 'field') return state.tasks.some(tk => tk.assignee === 'field' && tk.link === c.id);
+    return true;
+  });
+  const aView = () => state.appointments;
+  const tView = () => state.tasks.filter(tk => {
+    if (ui.role === 'field') return tk.assignee === 'field';
+    if (ui.role === 'officer') return tk.assignee === 'officer' || tk.assignee === 'field';
+    return true;
+  });
+
+  function pageHead(title, sub = '', actions = '') {
+    return `<div class="staff-pagehead"><div><div class="staff-eyebrow">${esc(roleName(ui.role))}</div><h1>${esc(title)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div><div class="staff-actions">${actions}</div></div>`;
+  }
+
+  function rowHtml(x, k = 'c') {
+    const title = k === 'c' ? cname(x) : k === 'a' ? aname(x) : tname(x);
+    const sub = k === 'c' ? `${x.citizen} · ${deptName(x.dept)}` : k === 'a' ? `${x.citizen} · ${datefmt(x.date)} · ${x.time}` : `${deptName(x.dept)} · ${datefmt(x.due)}`;
+    const late = k !== 'a' && overdue(x);
+    return `<button type="button" class="list-row ${late ? 'is-overdue' : ''}" onclick="AMCStaffFlow.openRecord('${k}','${esc(x.id)}')">
+      <span class="list-row-main"><small>${esc(x.id)}</small><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>
+      <span style="display:grid;justify-items:end;gap:4px">${badge(x.status)}${late ? `<small style="color:var(--red);font-weight:800">${t('Overdue', 'मुदतबाह्य')}</small>` : ''}</span>
+    </button>`;
+  }
+
+  function commissionerHome() {
+    const cs = cView(), cur = serving() || activeQueue()[0], risk = cs.filter(c => overdue(c) || c.status === 'review' || c.status === 'reopened'), vis = aView().filter(a => a.date === today());
+    const agIdx = vis.length ? ((agendaIdx % vis.length) + vis.length) % vis.length : 0;
+    const agCur = vis[agIdx];
+    const agendaHtml = !vis.length
+      ? `<p class="muted">${t('No appointments today.', 'आज भेटी नाहीत.')}</p>`
+      : `<div class="agenda-bar">
+          <span class="muted">${vis.length} ${t(vis.length === 1 ? 'item' : 'items', 'भेटी')}</span>
+          <div class="agenda-switch">
+            <button type="button" aria-pressed="${agendaMode === 'cards'}" onclick="AMCStaffViews.setAgendaMode('cards')">${t('Cards', 'कार्ड')}</button>
+            <button type="button" aria-pressed="${agendaMode === 'list'}" onclick="AMCStaffViews.setAgendaMode('list')">${t('List', 'यादी')}</button>
+          </div>
+        </div>
+        ${agendaMode === 'cards' && agCur ? `
+          <div class="agenda-pager">
+            <button type="button" aria-label="${t('Previous', 'मागील')}" onclick="AMCStaffViews.stepAgenda(-1)">‹</button>
+            <div class="agenda-progress"><span>${agIdx + 1} / ${vis.length}</span><div class="agenda-track"><i style="width:${Math.round(((agIdx + 1) / vis.length) * 100)}%"></i></div></div>
+            <button type="button" aria-label="${t('Next', 'पुढील')}" onclick="AMCStaffViews.stepAgenda(1)">›</button>
+          </div>
+          <button type="button" class="agenda-card" onclick="AMCStaffFlow.openRecord('a','${esc(agCur.id)}')">
+            <span class="schedule-time">${esc(agCur.time)}</span>
+            <span class="agenda-card-body">
+              <strong>${esc(agCur.citizen)}</strong>
+              <small>${esc(aname(agCur))}</small>
+              <span class="agenda-card-meta"><span>${esc(agCur.token || agCur.id)}</span> · ${badge(agCur.status)}</span>
+            </span>
+          </button>
+        ` : vis.map(a => `<button type="button" class="list-row" onclick="AMCStaffFlow.openRecord('a','${esc(a.id)}')"><span class="schedule-time">${esc(a.time)}</span><span class="list-row-main"><strong>${esc(a.citizen)}</strong><small>${esc(aname(a))}</small></span>${badge(a.status)}</button>`).join('')}`;
+    return pageHead(`${t('Namaskar', 'नमस्कार')}, ${personName('commissioner').split(' ')[0]}`, `${t('Commissioner’s office', 'आयुक्त कार्यालय')} · ${datefmt(today())}`, `<button type="button" class="btn primary" onclick="AMCApp.goStaff('queue')">${t('Open live cabin', 'भेट कक्ष उघडा')}</button>`) +
+      `<div class="metric-rail">
+        <button type="button" class="metric-card" onclick="AMCApp.goStaff('appointments')"><span>${t('Visits today', 'आजच्या भेटी')}</span><strong>${vis.length}</strong></button>
+        <button type="button" class="metric-card red" onclick="AMCApp.goStaff('reports')"><span>${t('Overdue', 'मुदतबाह्य')}</span><strong>${cs.filter(overdue).length}</strong></button>
+        <button type="button" class="metric-card amber" onclick="AMCApp.goStaff('complaints','review')"><span>${t('Verification', 'पडताळणी')}</span><strong>${cs.filter(c => c.status === 'review').length}</strong></button>
+      </div>
+      <div class="staff-split">
+        <div class="staff-stack">
+          <section class="panel-spotlight">
+            <div class="panel-head"><div><div class="panel-kicker">${t(cur?.status === 'serving' ? 'LIVE IN CABIN' : 'UP NEXT IN QUEUE', cur?.status === 'serving' ? 'सध्या भेट कक्षात' : 'पुढील नागरिक')}</div><h2>${t(cur?.status === 'serving' ? 'Current meeting' : 'Next citizen in queue', cur?.status === 'serving' ? 'सध्याची भेट' : 'पुढील नागरिक')}</h2></div><button type="button" class="btn small" onclick="AMCApp.goStaff('queue')">${t('Live queue', 'थेट रांग')} ›</button></div>
+            ${cur ? `<div style="display:grid;gap:10px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><small style="color:#CBD5E1">${esc(cur.token || cur.time)} · ${esc(cur.id)}</small><h3 style="font:700 22px/1.2 var(--font-display);color:#fff;margin-top:2px">${esc(cur.citizen)}</h3></div>${badge(cur.status)}</div>
+              <p style="font-weight:600;color:#E2E8F0;margin:0">${esc(aname(cur))}</p>
+              <div class="staff-actions">
+                ${cur.status === 'waiting' && !serving() ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.callIntoCabin('${esc(cur.id)}')">${t('Call citizen into cabin', 'केबिनमध्ये बोलवा')}</button>` : ''}
+                <button type="button" class="btn" onclick="AMCApp.goStaff('queue')">${t('Open cabin view', 'भेट कक्ष पहा')}</button>
+              </div>
+            </div>` : `<p style="color:#CBD5E1;margin:0">${t('No waiting citizens in queue.', 'रांगेत प्रतीक्षेत नागरिक नाहीत.')}</p>`}
+          </section>
+          <section class="panel-urgent"><div class="panel-head"><div><div class="panel-kicker">${t('ACTION NEEDED', 'तातडीची कार्यवाही')}</div><h2>${t('Requires attention', 'लक्ष देणे आवश्यक')} (${risk.length})</h2></div><button type="button" class="btn small" onclick="AMCApp.goStaff('complaints')">${t('All grievances', 'सर्व तक्रारी')} ›</button></div>
+            ${risk.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">${t('Nothing urgent pending.', 'तातडीचे काम प्रलंबित नाही.')}</p>`}
+          </section>
+        </div>
+        <div class="staff-stack">
+          <section class="panel panel-schedule"><div class="panel-head"><div><div class="panel-kicker">${t('SCHEDULE', 'वेळापत्रक')}</div><h2>${t('Today’s agenda', 'आजचे वेळापत्रक')}</h2></div><button type="button" class="text-link" onclick="AMCApp.goStaff('appointments')">${t('Calendar', 'दिनदर्शिका')} ›</button></div>
+            ${agendaHtml}
+          </section>
+          ${mapPreview(cs)}
+          <section class="panel"><div class="panel-head"><div><div class="panel-kicker">${t('TASKS', 'पाठपुरावा')}</div><h2>${t('Department follow-up', 'विभागीय पाठपुरावा')}</h2></div></div>
+            ${tView().filter(activeT).map(tk => rowHtml(tk, 't')).join('') || `<p class="muted">${t('No open tasks.', 'प्रलंबित कामे नाहीत.')}</p>`}
+          </section>
+        </div>
+      </div>`;
+  }
+
+  function paHome() {
+    const all = aView(), dayList = all.filter(a => a.date === ui.v4Day), q = activeQueue();
+    const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(i), dt = new Date(d + 'T12:00:00'); return { d, wd: dt.toLocaleDateString(ui.lang === 'mr' ? 'mr-IN' : 'en-IN', { weekday: 'short' }), num: dt.getDate(), cnt: all.filter(a => a.date === d).length }; });
+    return pageHead(t('Office calendar', 'कार्यालयीन दिनदर्शिका'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book a visit', 'भेट नोंदवा')}</button>`) +
+      `<div class="staff-split">
+        <section class="panel">
+          <div class="panel-head"><h2>${datefmt(ui.v4Day)}</h2><input type="date" value="${ui.v4Day}" onchange="AMCStaffViews.setDay(this.value)" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:10px"></div>
+          <div class="v-dates" style="margin-bottom:12px">${week.map(w => `<button type="button" aria-pressed="${w.d === ui.v4Day}" onclick="AMCStaffViews.setDay('${w.d}')"><span>${w.wd}</span><b>${w.num}</b><small>${w.cnt || '·'}</small></button>`).join('')}</div>
+          ${dayList.map(a => `<div class="list-row"><span class="list-row-main"><small>${esc(a.time)} · ${esc(a.id)}</small><strong>${esc(a.citizen)}</strong><small>${esc(aname(a))}</small></span><div class="staff-actions">${badge(a.status)}${a.status === 'confirmed' && a.date === today() ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button>` : ''}</div></div>`).join('') || `<p class="muted">${t('No appointments for this date.', 'या दिवशी भेटी नाहीत.')}</p>`}
+        </section>
+        <div class="staff-stack">
+          <section class="panel" style="background:var(--ink);color:#fff"><small style="color:#CBD5E1">${t('Live visitor queue', 'थेट अभ्यागत रांग')}</small><strong style="display:block;font-size:38px;margin:4px 0">${q.length}</strong><button type="button" class="btn primary" onclick="AMCApp.goStaff('queue')">${t('Manage queue', 'रांग व्यवस्थापन')}</button></section>
+          <section class="panel"><div class="panel-head"><h2>${t('Pending follow-ups', 'प्रलंबित पाठपुरावा')}</h2></div>${tView().filter(activeT).map(tk => rowHtml(tk, 't')).join('') || `<p class="muted">—</p>`}</section>
+        </div>
+      </div>`;
+  }
+
+  function helpdeskHome() {
+    const qStr = ui.v4Search.trim().toLowerCase();
+    const cs = cView().filter(x => !qStr || JSON.stringify(x).toLowerCase().includes(qStr));
+    const booked = aView().filter(a => a.date === today() && a.status === 'confirmed');
+    return pageHead(t('Service counter', 'नागरिक सेवा कक्ष'), datefmt(today()), `<button type="button" class="btn" onclick="AMCApp.goStaff('board')">${t('Public display', 'सार्वजनिक फलक')}</button>`) +
+      `<div class="staff-split">
+        <div class="staff-stack">
+          <section class="panel-action" style="display:grid;gap:12px">
+            <div><div class="panel-kicker">${t('WALK-IN INTAKE', 'प्रत्यक्ष नोंदणी')}</div><h2>${t('Find a citizen or request', 'नागरिक किंवा अर्ज शोधा')}</h2></div>
+            <input type="search" value="${esc(ui.v4Search)}" oninput="AMCStaffViews.setSearch(this.value)" placeholder="${t('Name, mobile or reference number', 'नाव, मोबाइल किंवा क्रमांक')}" style="height:44px;padding:0 12px;border:1.5px solid var(--accent-border);border-radius:14px;background:#fff">
+            <div class="staff-actions"><button type="button" class="btn primary" onclick="AMCStaffFlow.newComplaintJourney()">+ ${t('Register complaint', 'तक्रार नोंदवा')}</button><button type="button" class="btn" onclick="AMCStaffFlow.newAppointmentModal()">${t('Book appointment', 'भेट नोंदवा')}</button></div>
+          </section>
+          <section class="panel"><div class="panel-head"><h2>${t('Citizen requests', 'नागरिक अर्ज')}</h2></div>${cs.slice(0, 5).map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section>
+        </div>
+        <div class="staff-stack">
+          <section class="panel" style="background:var(--ink);color:#fff"><small style="color:#CBD5E1">${t('Now serving', 'सध्या सुरू')}</small><strong style="display:block;font-size:38px;margin:4px 0">${esc(serving()?.token || '—')}</strong><button type="button" class="btn primary" onclick="AMCApp.goStaff('queue')">${t('Live queue', 'थेट रांग')}</button></section>
+          <section class="panel"><div class="panel-head"><h2>${t('Arrivals to check in', 'हजेरी बाकी')}</h2></div>${booked.map(a => `<div class="list-row"><span class="list-row-main"><strong>${esc(a.citizen)}</strong><small>${esc(a.time)}</small></span><button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button></div>`).join('') || `<p class="muted">${t('All checked in.', 'सर्व हजर आहेत.')}</p>`}</section>
+        </div>
+      </div>`;
+  }
+
+  function offCasesHtml(cs) {
+    const q = offCaseQuery.trim().toLowerCase();
+    const list = cs.filter(c => !q || [c.id, c.citizen, c.location, cname(c), deptName(c.dept)].join(' ').toLowerCase().includes(q));
+    if (!list.length) return `<p class="muted">${t('No matching cases.', 'तक्रारी सापडल्या नाहीत.')}</p>`;
+    const idx = ((offCaseIdx % list.length) + list.length) % list.length;
+    const shown = offCaseMode === 'cards' ? [list[idx]] : list.slice(0, 8);
+    return `<div class="agenda-bar">
+        <span class="muted">${list.length} ${t('items', 'नोंदी')}</span>
+        <div class="agenda-switch">
+          <button type="button" aria-pressed="${offCaseMode === 'cards'}" onclick="AMCStaffViews.setOffMode('cards')">${t('Cards', 'कार्ड')}</button>
+          <button type="button" aria-pressed="${offCaseMode === 'list'}" onclick="AMCStaffViews.setOffMode('list')">${t('List', 'यादी')}</button>
+        </div>
+      </div>
+      ${offCaseMode === 'cards' && list.length > 1 ? `<div class="agenda-pager">
+        <button type="button" aria-label="${t('Previous', 'मागील')}" onclick="AMCStaffViews.stepOff(-1)">‹</button>
+        <div class="agenda-progress"><span>${idx + 1} / ${list.length}</span><div class="agenda-track"><i style="width:${Math.round(((idx + 1) / list.length) * 100)}%"></i></div></div>
+        <button type="button" aria-label="${t('Next', 'पुढील')}" onclick="AMCStaffViews.stepOff(1)">›</button>
+        ${list.length > 5 ? `<label class="report-jump"><span>${t('Go to', 'जा')}</span><input type="number" min="1" max="${list.length}" value="${idx + 1}" onchange="AMCStaffViews.jumpOff(this.value)"></label>` : ''}
+      </div>` : ''}
+      ${shown.map(c => rowHtml(c, 'c')).join('')}`;
+  }
+
+  function officerHome() {
+    const cs = cView().filter(activeC).sort((a, b) => Number(overdue(b)) - Number(overdue(a)));
+    const ts = tView().filter(activeT);
+    const groups = [
+      ['received', t('New intake', 'नवीन तक्रारी')],
+      ['assigned', t('Assigned', 'सोपवले')],
+      ['progress', t('Working', 'काम सुरू')],
+      ['review', t('Review', 'पडताळणी')],
+      ['reopened', t('Reopened', 'पुन्हा सुरू')]
+    ];
+    return pageHead(t('Department workbench', 'विभाग कार्यक्षेत्र'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Create work order', 'काम तयार करा')}</button>`) +
+      `<div class="nm-triage">${groups.map(([s, l]) => `<button type="button" onclick="AMCApp.goStaff('complaints','${s}')"><span class="nm-triage-lbl"><i class="nm-dot ${s}"></i><span>${l}</span></span><b>${cs.filter(c => c.status === s).length}</b></button>`).join('')}</div>` +
+      `<div class="staff-split">
+        <div class="staff-stack">
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Cases to act on', 'कृती आवश्यक तक्रारी')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('complaints')">${t('Open inbox', 'तक्रार कक्ष')} ›</button></div>
+            ${cs.length > 8 ? `<input type="search" class="report-search" style="margin-bottom:10px" aria-label="${t('Search this section', 'या विभागात शोधा')}" placeholder="${t('Search this section', 'या विभागात शोधा')}" value="${esc(offCaseQuery)}" oninput="AMCStaffViews.setOffQuery(this.value)">` : ''}
+            <div id="offCasesBody">${offCasesHtml(cs)}</div>
+          </section>
+          ${mapPreview(cs)}
+        </div>
+        <div class="staff-stack">
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Team work orders', 'पथकाची कामे')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('tasks')">${t('All work', 'सर्व कामे')} ›</button></div>
+            ${ts.map(tk => rowHtml(tk, 't')).join('') || `<p class="muted">${t('No open work orders.', 'सुरू कामे नाहीत.')}</p>`}
+          </section>
+        </div>
+      </div>`;
+  }
+
+  function fieldHome() {
+    const ts = tView(), work = ts.filter(activeT), done = ts.length - work.length;
+    const cur = work.find(tk => tk.status === 'progress') || work[0];
+    const pct = ts.length ? Math.round((done / ts.length) * 100) : 0;
+    const c = cur && cur.link ? cView().find(x => x.id === cur.link) : null;
+    const rest = ts.filter(tk => !cur || tk.id !== cur.id);
+    return pageHead(t('My work today', 'आजची माझी कामे'), datefmt(today())) +
+      `<div class="nm-fieldmeter">
+        <div class="nm-fieldmeter-head"><span>${t('Completed', 'पूर्ण झालेली कामे')}</span><b>${done}/${ts.length}</b></div>
+        <div class="nm-fieldmeter-bar"><span style="width:${pct}%"></span></div>
+      </div>
+      ${cur ? `<section class="panel nm-workhero">
+        <div class="nm-worktop">
+          <span class="panel-kicker">${t('UP NEXT', 'पुढील काम')}</span>
+          ${badge(cur.status)}
+        </div>
+        <h2 class="nm-worktitle">${esc(tname(cur))}</h2>
+        <div class="nm-workdue">🕒 ${t('Due', 'मुदत')} ${datefmt(cur.due)}</div>
+        ${c ? `<div class="nm-location">
+          <div class="nm-minimap">${mapGraphic(mapGroups([c]), false)}</div>
+          <div class="nm-locmeta">
+            <span class="panel-kicker">${t('SERVICE LOCATION', 'सेवेचे ठिकाण')}</span>
+            <strong>${esc(c.location)}</strong>
+            <small class="muted">${esc(c.ward)}</small>
+            <button type="button" class="link-btn" onclick="AMCApp.goStaff('localmap')">${t('Explore locality', 'परिसर पहा')} ›</button>
+          </div>
+        </div>` : ''}
+        <div class="nm-workactions">
+          ${cur.status === 'pending' ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.startTask('${esc(cur.id)}')">${t('Start work', 'काम सुरू करा')}</button>` : ''}
+          ${cur.status === 'progress' ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.completeTaskModal('${esc(cur.id)}')">✓ ${t('Submit completed work', 'पूर्ण काम पाठवा')}</button><button type="button" class="btn" onclick="AMCStaffFlow.addPhotoModal('${esc(cur.id)}','t')">${t('Add photo update', 'फोटो अपडेट जोडा')}</button>` : ''}
+        </div>
+        <button type="button" class="link-btn nm-worklink" onclick="AMCStaffFlow.openRecord('t','${esc(cur.id)}')">${t('Open work instructions', 'कामाच्या सूचना उघडा')} ›</button>
+      </section>` : `<section class="panel"><p class="muted" style="text-align:center;padding:18px 0">${t('Nothing pending here', 'येथे काहीही प्रलंबित नाही')}</p></section>`}
+      <section class="panel">
+        <div class="panel-head">
+          <h3>${t('Other assignments', 'इतर कामे')}</h3>
+          <button type="button" class="link-btn" onclick="AMCApp.goStaff('tasks')">${t('All assignments', 'सर्व कामे')} ›</button>
+        </div>
+        ${rest.length ? rest.map(tk => rowHtml(tk, 't')).join('') : `<p class="muted" style="text-align:center;padding:18px 0">${t('Nothing pending here', 'येथे काहीही प्रलंबित नाही')}</p>`}
+      </section>`;
+  }
+
+  function wardHome() {
+    const cs = cView(), op = cs.filter(activeC);
+    return pageHead(t('Ward operations', 'प्रभाग कामकाज'), `${t('Ward 14 / 12', 'प्रभाग १४ / १२')} · ${datefmt(today())}`, `<button type="button" class="btn primary" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Assign work', 'काम सोपवा')}</button>`) +
+      `<div class="metric-rail"><button type="button" class="metric-card" onclick="AMCApp.goStaff('complaints')"><span>${t('Open cases', 'सुरू तक्रारी')}</span><strong>${op.length}</strong></button><button type="button" class="metric-card red" onclick="AMCApp.goStaff('reports')"><span>${t('Overdue', 'मुदतबाह्य')}</span><strong>${op.filter(overdue).length}</strong></button><button type="button" class="metric-card green" onclick="AMCApp.goStaff('tasks')"><span>${t('Active work', 'सुरू कामे')}</span><strong>${tView().filter(activeT).length}</strong></button></div>` +
+      `<div class="staff-twocol"><section class="panel"><div class="panel-head"><h2>${t('Ward complaints', 'प्रभाग तक्रारी')}</h2></div>${op.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section><section class="panel"><div class="panel-head"><h2>${t('Ward work orders', 'प्रभाग कामे')}</h2></div>${tView().map(tk => rowHtml(tk, 't')).join('') || `<p class="muted">—</p>`}</section></div>`;
+  }
+
+  function grievanceHome() {
+    const cs = cView(), rev = cs.filter(c => c.status === 'review'), late = cs.filter(overdue);
+    return pageHead(t('Resolution quality', 'निराकरण गुणवत्ता'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCApp.goStaff('complaints')">${t('Grievance inbox', 'तक्रार यादी')}</button>`) +
+      `<div class="panel-purple"><small style="color:var(--purple);font-weight:800;letter-spacing:0.05em">${t('REVIEW QUEUE', 'पडताळणी रांग')}</small><strong style="display:block;font-size:32px;color:var(--purple);margin-top:4px">${rev.length} ${t('awaiting verification', 'पडताळणी बाकी')}</strong></div>` +
+      `<div class="staff-twocol"><section class="panel-action"><div class="panel-head"><div><div class="panel-kicker">${t('READY', 'तयार')}</div><h2>${t('Ready for review', 'पडताळणीस तयार')}</h2></div></div>${rev.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section><section class="panel-urgent"><div class="panel-head"><div><div class="panel-kicker">${t('SLA BREACH', 'मुदतबाह्य')}</div><h2>${t('Overdue cases', 'मुदतबाह्य तक्रारी')}</h2></div></div>${late.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">—</p>`}</section></div>`;
+  }
+
+  const isClosed = c => ['resolved', 'closed'].includes(c.status);
+  let mapFilter = 'all', mapSelected = '', mapQuery = '', mapZoom = 1;
+
+  function mapGroups(cs) {
+    const groups = new Map();
+    cs.forEach(c => {
+      const key = c.location || t('Unspecified locality', 'परिसर उपलब्ध नाही');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(c);
+    });
+    return [...groups].map(([loc, items], i) => ({
+      loc,
+      items,
+      i,
+      open: items.filter(c => !isClosed(c)).length,
+      late: items.filter(overdue).length
+    }));
+  }
+
+  function filteredMap(cs) {
+    const q = mapQuery.trim().toLowerCase();
+    return cs.filter(c =>
+      (mapFilter === 'all' ||
+        (mapFilter === 'open' && !isClosed(c)) ||
+        (mapFilter === 'late' && overdue(c)) ||
+        (mapFilter === 'done' && isClosed(c))) &&
+      (!q || [c.location, c.ward, cname(c), deptName(c.dept), c.id].join(' ').toLowerCase().includes(q))
+    );
+  }
+
+  function mapGraphic(groups, interactive = true) {
+    const coords = [[24, 30], [70, 39], [45, 72], [78, 72], [23, 73], [52, 21], [11, 53], [85, 20], [58, 50], [37, 43], [89, 85], [10, 17]];
+    const allGroups = mapGroups(cView());
+    return `<div class="nm-mapcanvas">
+      <div class="nm-maplayer" style="transform:scale(${interactive ? mapZoom : 1})">
+        <svg class="nm-mapart" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true">
+          <rect width="600" height="340" fill="#e9eee6"/>
+          <g fill="#d5e5cb"><path d="M0 0H155L110 91 0 123Z"/><path d="M430 0H600V105L480 78Z"/><path d="M0 264L122 245 169 340H0Z"/><path d="M410 247L600 208V340H473Z"/></g>
+          <g fill="#e1e0d7" stroke="#f7f7f1" stroke-width="3"><path d="M160 12h98v65h-98z M284 9h119v61h-119z M12 139h92v72H12z M144 116h101v74H144z M280 110h112v87H280z M430 117h143v72H430z M180 237h78v96h-78z M286 245h109v86H286z"/></g>
+          <g stroke="#d5d8d1" stroke-width="15" fill="none" stroke-linecap="round"><path d="M-15 111Q170 80 317 91T618 115M-20 228Q169 208 320 222T620 206M127 -15Q132 135 149 350M265 -15L268 350M410 -15Q408 160 436 350M-10 320L615 18"/></g>
+          <g stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round"><path d="M-15 111Q170 80 317 91T618 115M-20 228Q169 208 320 222T620 206M127 -15Q132 135 149 350M265 -15L268 350M410 -15Q408 160 436 350M-10 320L615 18"/></g>
+          <path d="M-20 155Q142 141 260 153T622 164" stroke="#dcbf82" stroke-width="10" fill="none"/>
+          <path d="M-20 155Q142 141 260 153T622 164" stroke="#fff2cc" stroke-width="6" fill="none"/>
+          <g font-family="system-ui" font-size="12" fill="#67796a"><text x="16" y="25">${t('Amravati', 'अमरावती')}</text><text x="448" y="322">${t('Illustrative map', 'नमुना नकाशा')}</text></g>
+        </svg>
+        ${groups.map((g, i) => {
+      const stable = allGroups.findIndex(x => x.loc === g.loc);
+      const [x, y] = coords[(stable >= 0 ? stable : i) % coords.length];
+      if (i >= coords.length) return '';
+      const color = g.late ? 'late' : g.open ? 'open' : 'done';
+      return `<button type="button" class="nm-pin ${color} ${mapSelected === g.loc ? 'selected' : ''}" style="left:${x}%;top:${y}%" ${interactive ? `onclick="AMCStaffViews.selectMapLoc('${esc(g.loc)}')"` : 'disabled'} aria-label="${esc(g.loc)}: ${g.items.length}"><span>${g.items.length}</span><small>${esc(g.loc)}</small></button>`;
+    }).join('')}
+      </div>
+      ${interactive ? `<div class="nm-zoom"><button type="button" aria-label="${t('Zoom in', 'मोठा करा')}" onclick="AMCStaffViews.zoomMap(0.2)">+</button><button type="button" aria-label="${t('Zoom out', 'लहान करा')}" onclick="AMCStaffViews.zoomMap(-0.2)">−</button></div>` : ''}
+      <span class="nm-mapnotice">${t('Illustrative positions · not GPS', 'नमुना ठिकाणे · GPS नाही')}</span>
+    </div>`;
+  }
+
+  function mapPreview(cs) {
+    return `<section class="panel nm-mappreview">
+      <div class="panel-head"><h2>${t('On the map', 'नकाशावर')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('localmap')">${t('Explore', 'पहा')} ›</button></div>
+      ${mapGraphic(mapGroups(cs), false)}
+      <div class="nm-mapfoot"><span>${cs.length} ${t('requests', 'तक्रारी')} · ${mapGroups(cs).length} ${t('areas', 'परिसर')}</span><button type="button" class="text-link" onclick="AMCApp.goStaff('localmap')">${t('View local issues', 'स्थानिक तक्रारी पहा')} ›</button></div>
+    </section>`;
+  }
+
+  function renderLocalMap() {
+    const cs = cView(), shown = filteredMap(cs), groups = mapGroups(shown);
+    const chosen = groups.find(g => g.loc === mapSelected) || groups[0];
+    const mapLink = loc => 'https://www.openstreetmap.org/search?query=' + encodeURIComponent((loc ? loc + ', ' : '') + 'Amravati, Maharashtra, India');
+    return pageHead(t('Local map', 'स्थानिक नकाशा'), t('Your permitted complaint locations', 'आपल्या प्रवेशातील तक्रारींची ठिकाणे'), `<button type="button" class="btn" onclick="AMCApp.goStaff('home')">‹ ${t('Back home', 'मुखपृष्ठ')}</button>`) +
+      `<section class="panel nm-mapfull">
+        <div class="nm-maphead">
+          <div><small class="muted">${t('Amravati · locality explorer', 'अमरावती · परिसर नकाशा')}</small><h2>${t('Issues by area', 'परिसरातील तक्रारी')}</h2></div>
+          <a class="text-link" target="_blank" rel="noopener" href="${esc(mapLink(''))}">${t('City map', 'शहर नकाशा')} ↗</a>
+        </div>
+        <div class="nm-maptools">
+          <input type="search" aria-label="${t('Search map', 'नकाशा शोधा')}" placeholder="${t('Search area or issue', 'परिसर किंवा समस्या शोधा')}" value="${esc(mapQuery)}" oninput="AMCStaffViews.setMapQuery(this.value)" style="height:42px;padding:0 12px;border:1.5px solid var(--line-strong);border-radius:12px;background:#fff">
+          <div class="nm-segments">
+            ${[['all', t('All', 'सर्व'), cs.length], ['open', t('Open', 'सुरू'), cs.filter(c => !isClosed(c)).length], ['late', t('Overdue', 'मुदत संपली'), cs.filter(overdue).length], ['done', t('Resolved', 'निराकरण'), cs.filter(isClosed).length]].map(([k, l, n]) =>
+        `<button type="button" aria-pressed="${mapFilter === k}" onclick="AMCStaffViews.setMapFilter('${k}')">${l} <b>${n}</b></button>`
+      ).join('')}
+          </div>
+        </div>
+        <div class="nm-mapbody">
+          ${mapGraphic(groups, true)}
+          <div class="nm-maplist">
+            <div class="nm-area-select">${groups.map(g => `<button type="button" class="${chosen === g ? 'on' : ''}" onclick="AMCStaffViews.selectMapLoc('${esc(g.loc)}')">${esc(g.loc)} <b>${g.items.length}</b></button>`).join('')}</div>
+            ${chosen ? `<div class="nm-area-title"><h3>${esc(chosen.loc)}</h3><a target="_blank" rel="noopener" href="${esc(mapLink(chosen.loc))}">${t('Open map', 'नकाशा उघडा')} ↗</a></div>${chosen.items.map(c => rowHtml(c, 'c')).join('')}` : `<p class="muted" style="padding:18px;text-align:center">${t('No matching issues', 'तक्रारी सापडल्या नाहीत')}</p>`}
+          </div>
+        </div>
+        <div class="nm-maplegend">
+          <span><i class="open"></i>${t('Open', 'सुरू')}</span>
+          <span><i class="late"></i>${t('Overdue', 'मुदत संपली')}</span>
+          <span><i class="done"></i>${t('Resolved', 'निराकरण')}</span>
+          <small>${t('Map layout is schematic; no official ward boundaries or precise locations.', 'नकाशा नमुना आहे; अधिकृत प्रभाग सीमा किंवा अचूक ठिकाणे नाहीत.')}</small>
+        </div>
+      </section>`;
+  }
+
+  function nagarsevakHome() {
+    const cs = cView(), op = cs.filter(activeC);
+    const sortedOpen = [...op].sort((a, b) => Number(overdue(b)) - Number(overdue(a)));
+    const areas = mapGroups(cs);
+    return pageHead(t('My constituency', 'माझा प्रभाग'), `${t('Ward 14 / 12 · Amravati', 'प्रभाग १४ / १२ · अमरावती')} · ${datefmt(today())}`, `<button type="button" class="btn primary" onclick="AMCStaffFlow.newComplaintJourney()">+ ${t('Help a citizen', 'नागरिकाला मदत करा')}</button>`) +
+      `<div class="nm-wardband">
+        <div><small>${t('Open issues', 'सुरू तक्रारी')}</small><b>${op.length}</b></div>
+        <div><small>${t('Overdue', 'मुदत संपली')}</small><b>${op.filter(overdue).length}</b></div>
+        <div><small>${t('Resolved', 'निराकरण')}</small><b>${cs.length - op.length}</b></div>
+      </div>` +
+      `<div class="staff-split">
+        <div class="staff-stack">
+          ${mapPreview(cs)}
+          <section class="panel">
+            <div class="panel-head"><h2>${t('Needs attention', 'लक्ष आवश्यक')}</h2><button type="button" class="text-link" onclick="AMCApp.goStaff('complaints')">${t('All cases', 'सर्व तक्रारी')} ›</button></div>
+            ${sortedOpen.map(c => rowHtml(c, 'c')).join('') || `<p class="muted">${t('Nothing pending here.', 'येथे काही प्रलंबित नाही.')}</p>`}
+          </section>
+        </div>
+        <div class="staff-stack">
+          <section class="panel" style="padding:0;overflow:hidden">
+            <div class="panel-head" style="padding:16px 18px 12px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('Citizen assistance', 'नागरिक सहाय्य')}</h2></div>
+            <button type="button" class="nm-action-row" onclick="AMCStaffFlow.newComplaintJourney()"><span class="nm-action-ico">📄</span><div><b>${t('Report on behalf of citizen', 'नागरिकाच्या वतीने तक्रार')}</b></div><span>›</span></button>
+            <button type="button" class="nm-action-row" onclick="AMCStaffFlow.newAppointmentModal()"><span class="nm-action-ico">📅</span><div><b>${t('Arrange a meeting', 'भेट ठरवा')}</b></div><span>›</span></button>
+            <button type="button" class="nm-action-row" onclick="AMCApp.goStaff('complaints')"><span class="nm-action-ico">👥</span><div><b>${t('Citizen requests', 'नागरिकांच्या तक्रारी')}</b></div><span>›</span></button>
+          </section>
+          <section class="panel" style="padding:0;overflow:hidden">
+            <div class="panel-head" style="padding:16px 18px 12px;margin:0;border-bottom:1px solid var(--line)"><h2>${t('Locality summary', 'परिसर आढावा')}</h2></div>
+            ${areas.map(g => `<button type="button" class="nm-area-row" onclick="AMCStaffViews.selectMapLoc('${esc(g.loc)}', true)"><span>📍 ${esc(g.loc)}</span><b>${g.open} ${t('open', 'सुरू')}</b><span>›</span></button>`).join('') || `<p class="muted" style="padding:14px">—</p>`}
+          </section>
+        </div>
+      </div>`;
+  }
+
+  function adminHome() {
+    return pageHead(t('Administration', 'प्रशासन'), t('Municipal configuration', 'पालिका मांडणी'), `<button type="button" class="btn primary" onclick="AMCApp.goStaff('settings')">${t('Edit configuration', 'मांडणी बदला')}</button>`) +
+      `<div class="staff-twocol"><section class="panel"><h2>${esc(t(state.settings.city, state.settings.cityMr))}</h2><p class="muted" style="margin:8px 0">${Object.keys(window.AMC.depts).length} ${t('departments', 'विभाग')} · 20 ${t('wards', 'प्रभाग')}</p><button type="button" class="btn danger small" onclick="AMCStaffFlow.resetDemo()">${t('Reset demo data', 'नमुना माहिती रीसेट करा')}</button></section><section class="panel"><div class="panel-head"><h2>${t('Quick links', 'जलद दुवे')}</h2></div><button type="button" class="list-row" onclick="AMCApp.goStaff('reports')"><b>${t('Service performance', 'सेवा कामगिरी')}</b><span>›</span></button><button type="button" class="list-row" onclick="AMCApp.goStaff('audit')"><b>${t('Activity log', 'कृती नोंद')}</b><span>›</span></button></section></div>`;
+  }
+
+  const dashboards = {
+    commissioner: commissionerHome,
+    pa: paHome,
+    helpdesk: helpdeskHome,
+    officer: officerHome,
+    field: fieldHome,
+    ward: wardHome,
+    grievance: grievanceHome,
+    nagarsevak: nagarsevakHome,
+    admin: adminHome
+  };
+
+  return {
+    cView, aView, tView, cname, aname, tname, activeQueue, serving, pageHead, rowHtml,
+    renderDashboard: () => (dashboards[ui.role] || commissionerHome)(),
+    renderLocalMap,
+    setDay: d => { ui.v4Day = d; window.AMCApp.render(); },
+    setSearch: s => { ui.v4Search = s; window.AMCApp.render(); },
+    setMapFilter: f => { mapFilter = f; mapSelected = ''; window.AMCApp.render(); },
+    setMapQuery: q => { mapQuery = q; mapSelected = ''; window.AMCApp.render(); },
+    setAgendaMode: m => { agendaMode = m; window.AMCApp.render(); },
+    stepAgenda: d => { agendaIdx += d; window.AMCApp.render(); },
+    setOffMode: m => { offCaseMode = m; const el = document.getElementById('offCasesBody'); if (el) el.innerHTML = offCasesHtml(cView().filter(activeC).sort((a, b) => Number(overdue(b)) - Number(overdue(a)))); },
+    stepOff: d => { offCaseIdx += d; const el = document.getElementById('offCasesBody'); if (el) el.innerHTML = offCasesHtml(cView().filter(activeC).sort((a, b) => Number(overdue(b)) - Number(overdue(a)))); },
+    jumpOff: v => { offCaseIdx = Math.max(0, Math.floor(Number(v) || 1) - 1); const el = document.getElementById('offCasesBody'); if (el) el.innerHTML = offCasesHtml(cView().filter(activeC).sort((a, b) => Number(overdue(b)) - Number(overdue(a)))); },
+    setOffQuery: q => { offCaseQuery = q; offCaseIdx = 0; const el = document.getElementById('offCasesBody'); if (el) el.innerHTML = offCasesHtml(cView().filter(activeC).sort((a, b) => Number(overdue(b)) - Number(overdue(a)))); },
+    selectMapLoc: (loc, openPage = false) => { mapSelected = loc; if (openPage) window.AMCApp.goStaff('localmap'); else window.AMCApp.render(); },
+    zoomMap: d => { mapZoom = Math.min(1.6, Math.max(1, mapZoom + d)); window.AMCApp.render(); }
+  };
+})();
