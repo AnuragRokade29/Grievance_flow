@@ -55,9 +55,12 @@ window.AMCCitizen = (() => {
     let chosenCat = catIdx;
     let photos = [];
     let locVal = 'Prabhag 14 · Jawahar Gate';
+    let wardVal = '14';
     let descVal = qText;
     let sendCorp = true;
     let postAnon = false;
+    const emojiRe = /(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})/gu;
+    const stripEmojis = s => String(s || '').replace(emojiRe, '');
 
     function draw() {
       const c = categories[chosenCat];
@@ -89,7 +92,10 @@ window.AMCCitizen = (() => {
           </div>
           <div class="card" style="display:grid;gap:8px">
             <span style="font-size:13.5px;font-weight:800">${t('Location & details', 'ठिकाण व तपशील')}</span>
-            <input id="repLoc" type="text" value="${esc(locVal)}" placeholder="${t('Landmark / area', 'जवळची खूण / परिसर')}" style="height:44px;padding:0 12px;border:1.5px solid #CBD5E1;border-radius:12px">
+            <div class="rep-loc-row">
+              <input id="repLoc" type="text" value="${esc(locVal)}" placeholder="${t('Landmark / area', 'जवळची खूण / परिसर')}" style="height:44px;padding:0 12px;border:1.5px solid #CBD5E1;border-radius:12px">
+              <button type="button" id="repMapBtn" class="btn small rep-map-btn">📍 ${t('Pick on map', 'नकाशावर निवडा')}</button>
+            </div>
             <textarea id="repDesc" rows="2" placeholder="${t('Describe your problem...', 'तुमची समस्या थोडक्यात लिहा...')}" style="padding:10px 12px;border:1.5px solid var(--accent-border);border-radius:14px">${esc(descVal)}</textarea>
             <div class="rep-photo-box">
               <div class="rep-photo-head">
@@ -162,8 +168,32 @@ window.AMCCitizen = (() => {
         renderPhotos();
       }
 
-      root.querySelector('#repLoc').oninput = e => { locVal = e.target.value; };
-      root.querySelector('#repDesc').oninput = e => { descVal = e.target.value; };
+      const locInput = root.querySelector('#repLoc');
+      const descInput = root.querySelector('#repDesc');
+      locInput.oninput = e => {
+        const raw = e.target.value;
+        const clean = stripEmojis(raw);
+        if (clean !== raw) {
+          const pos = e.target.selectionStart || clean.length;
+          e.target.value = clean;
+          const nextPos = Math.max(0, pos - (raw.length - clean.length));
+          if (e.target.setSelectionRange) e.target.setSelectionRange(nextPos, nextPos);
+          toast(t('Emojis are only allowed in the description box.', 'इमोजी फक्त समस्येच्या वर्णनात वापरता येतात.'));
+        }
+        locVal = clean;
+      };
+      descInput.oninput = e => { descVal = e.target.value; };
+      root.querySelector('#repMapBtn').onclick = () => {
+        window.AMCMapPicker?.open({
+          initialLocation: locVal,
+          initialWard: wardVal,
+          onConfirm: res => {
+            locVal = stripEmojis(res.location);
+            wardVal = res.ward || wardVal;
+            locInput.value = locVal;
+          }
+        });
+      };
       root.querySelector('#repCat').onchange = e => {
         chosenCat = Number(e.target.value);
         selectedIssue = pair(categories[chosenCat].issues[0]);
@@ -183,7 +213,7 @@ window.AMCCitizen = (() => {
       root.querySelector('#repAnonBtn').onclick = () => { postAnon = !postAnon; draw(); };
       root.querySelector('#repSubmitBtn').onclick = () => {
         const desc = root.querySelector('#repDesc').value.trim() || selectedIssue;
-        const loc = root.querySelector('#repLoc').value.trim() || 'Prabhag 14';
+        const loc = stripEmojis(root.querySelector('#repLoc').value).trim() || 'Prabhag 14';
         const cObj = categories[chosenCat];
         const newId = `GRV-1026-0${state.nextC++}`;
         const history = [hist('Registered by you', 'तुम्ही नोंदवली', 'Citizen')];
@@ -193,7 +223,7 @@ window.AMCCitizen = (() => {
           citizen: postAnon ? t('Anonymous citizen', 'निनावी नागरिक') : 'Rajesh Deshmukh',
           mobile: '9876501234',
           dept: cObj.dept,
-          ward: '14',
+          ward: wardVal,
           location: loc,
           desc: `${selectedIssue}: ${desc}`,
           descMr: `${selectedIssue}: ${desc}`,

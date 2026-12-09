@@ -618,3 +618,357 @@ small, .muted { color: var(--muted); font-size: 12px; }
 .rep-photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rep-photo-actions .btn { width: 100%; background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-deep); }
 .rep-photo-actions .btn:hover:not(:disabled) { background: #CCFBF1; }
+
+/* Interactive Location Map Picker (All New Complaint Forms) */
+.rep-loc-row,
+.n11locrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.rep-loc-row input,
+.n11locrow input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rep-map-btn,
+.n11mapbtn {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.rep-map-btn:hover,
+.n11mapbtn:hover {
+  background: #CCFBF1;
+  border-color: var(--accent);
+}
+
+.nm-mappick-back {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(15, 23, 42, .56);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.nm-mappick-sheet {
+  width: 100%;
+  max-width: 520px;
+  height: min(92vh, 720px);
+  background: var(--paper);
+  border-radius: 22px 22px 0 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, .24);
+}
+
+@media (min-width: 640px) {
+  .nm-mappick-back {
+    align-items: center;
+    padding: 18px;
+  }
+  .nm-mappick-sheet {
+    border-radius: 22px;
+    height: min(86vh, 680px);
+  }
+}
+
+.nm-mappick-stage {
+  position: relative;
+  overflow: hidden;
+  background: #EDF2F7;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.nm-mappick-stage:active {
+  cursor: grabbing;
+}
+
+.nm-mappick-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.nm-mappick-pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nm-mappick-pinhead {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #0F172A;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, .35);
+}
+
+.nm-mappick-pinhead span {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.nm-mappick-pinstem {
+  width: 2.5px;
+  height: 16px;
+  background: #0F172A;
+}
+
+.nm-mappick-pindot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2.5px solid #fff;
+  box-shadow: 0 0 0 6px rgba(15, 118, 110, .2);
+  margin-top: -3px;
+}
+
+.nm-mappick-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.nm-mappick-circle {
+  pointer-events: auto;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: #0F172A;
+  font-size: 18px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .18);
+  cursor: pointer;
+}
+
+.nm-mappick-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  color: #0F172A;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .12);
+}
+
+.nm-mappick-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  gap: 6px;
+  z-index: 4;
+}
+
+.nm-mappick-zoom button {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .95);
+  color: #0F172A;
+  font-size: 17px;
+  font-weight: 800;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .14);
+  cursor: pointer;
+}
+
+.nm-mappick-panel {
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px 18px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.nm-mappick-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 2px;
+  background: #CBD5E1;
+  justify-self: center;
+}
+
+.nm-mappick-panel h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.nm-mappick-panel > p {
+  margin: -4px 0 0;
+  font-size: 13px;
+  text-align: center;
+}
+
+.nm-mappick-searchwrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.nm-mappick-sdot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: #0F172A;
+  position: relative;
+  flex: none;
+}
+
+.nm-mappick-sdot::after {
+  content: '';
+  position: absolute;
+  inset: 3.5px;
+  background: #fff;
+  border-radius: 1px;
+}
+
+.nm-mappick-searchwrap input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+
+.nm-mappick-sico {
+  font-size: 14px;
+  opacity: .65;
+}
+
+.nm-mappick-sugg {
+  display: grid;
+  gap: 4px;
+  max-height: 140px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px;
+  background: var(--surface-2);
+}
+
+.nm-mappick-sugg[hidden] {
+  display: none;
+}
+
+.nm-mappick-suggitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nm-mappick-suggitem:hover {
+  background: var(--accent-soft);
+}
+
+.nm-mappick-suggitem b {
+  font-size: 13px;
+}
+
+.nm-mappick-suggitem small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.nm-mappick-empty {
+  padding: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.nm-mappick-picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 13px;
+}
+
+.nm-mappick-picked small {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.nm-mappick-confirm {
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+  font-size: 15px;
+}
+
+@media (max-width: 420px) {
+  .rep-loc-row,
+  .n11locrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

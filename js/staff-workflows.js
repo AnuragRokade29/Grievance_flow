@@ -2,6 +2,8 @@
 window.AMCStaffFlow = (() => {
   const { esc, t, pair, today, addDays, datefmt, deptName, roleName, personName, overdue, depts, roles, statuses, state, seedState, save, ui, notify, audit, toast, badge, hist } = window.AMC;
   const SV = () => window.AMCStaffViews;
+  const emojiRe = /(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})/gu;
+  const stripEmojis = s => String(s || '').replace(emojiRe, '');
   let wsMode = 'list', wsIdx = 0, qMode = 'list', qIdx = 0, settingTab = 'general';
 
   function showModal(title, bodyHtml, submitLabel, onSubmit) {
@@ -670,7 +672,7 @@ window.AMCStaffFlow = (() => {
       return `<div class="n11title"><h2 tabindex="-1">${admin ? t('Tell us about the request', 'अर्जाबद्दल माहिती द्या') : t('Where is the problem?', 'समस्या कुठे आहे?')}</h2></div>
         <div class="n11selected"><span class="n11serviceicon">${n11Icons[a.cd] || '📋'}</span><span><b>${esc(t(n11Problems[a.cd][0], n11Problems[a.cd][1]))}</b><small>${esc(deptName(a.cd))}</small></span><button type="button" class="text-link" onclick="AMCStaffFlow.n11Go('issue')">${t('Change', 'बदला')}</button></div>
         <div class="n11field"><label for="n11cw">${t('Ward *', 'प्रभाग *')}</label><select id="n11cw" ${ui.role === 'nagarsevak' ? 'disabled' : ''}>${wards}</select></div>
-        <div class="n11field"><label for="n11cl">${admin ? t('Your locality *', 'आपला परिसर *') : t('Area or nearby landmark *', 'परिसर किंवा जवळची खूण *')}</label><input id="n11cl" type="text" maxlength="180" placeholder="${esc(t('e.g. Gadge Nagar, near school', 'उदा. गाडगे नगर, शाळेजवळ'))}" value="${esc(a.cl)}"><small class="n11error" id="n11clError" hidden></small></div>
+        <div class="n11field"><label for="n11cl">${admin ? t('Your locality *', 'आपला परिसर *') : t('Area or nearby landmark *', 'परिसर किंवा जवळची खूण *')}</label><div class="n11locrow"><input id="n11cl" type="text" maxlength="180" placeholder="${esc(t('e.g. Gadge Nagar, near school', 'उदा. गाडगे नगर, शाळेजवळ'))}" value="${esc(a.cl)}"><button type="button" class="n11mapbtn" onclick="AMCStaffFlow.n11OpenMap()">📍 ${t('Pick on map', 'नकाशावर निवडा')}</button></div><small class="n11error" id="n11clError" hidden></small></div>
         <details class="n11local"><summary>📍 ${t('Choose a known locality', 'परिसर निवडा')} <span>›</span></summary><div>${n11Localities.map((loc, i) => `<button type="button" onclick="AMCStaffFlow.n11PickLocality(${i})">${esc(loc)}</button>`).join('')}</div><small>${t('Demo localities; add the exact landmark above.', 'नमुना परिसर; वरील जागेत अचूक खूण लिहा.')}</small></details>
         <div class="n11field"><label for="n11cx">${t('Describe the problem *', 'समस्येचे वर्णन *')}</label><textarea id="n11cx" rows="3" maxlength="2000" placeholder="${esc(admin ? t('What is pending or needs correction?', 'काय प्रलंबित आहे किंवा दुरुस्ती हवी?') : t('What happened?', 'काय झाले?'))}">${esc(a.cx)}</textarea><small class="n11error" id="n11cxError" hidden></small><small class="n11chars" id="n11chars">${a.cx.length}/2000</small></div>
         <details class="n11extra" ${a.since ? 'open' : ''}><summary>${admin ? t('Application reference (optional)', 'अर्ज संदर्भ (ऐच्छिक)') : t('Add date (optional)', 'दिनांक जोडा (ऐच्छिक)')} <span>›</span></summary><div class="n11field"><label for="n11since">${admin ? t('Application reference', 'अर्ज संदर्भ क्रमांक') : t('Since when?', 'कधीपासून?')}</label><input id="n11since" type="${admin ? 'text' : 'date'}" value="${esc(a.since)}"></div></details>`;
@@ -733,6 +735,9 @@ window.AMCStaffFlow = (() => {
     }
     if (k === 'issue' && !nm11.cd) return false;
     if (k === 'details') {
+      nm11.cl = stripEmojis(nm11.cl);
+      const clEl = document.getElementById('n11cl');
+      if (clEl && clEl.value !== nm11.cl) clEl.value = nm11.cl;
       if (!nm11.cl.trim()) return n11Invalid('n11cl', t('Enter a location or nearby landmark.', 'परिसर किंवा जवळची खूण टाका.'));
       if (!nm11.cx.trim()) return n11Invalid('n11cx', t('Describe the issue.', 'समस्येचे वर्णन करा.'));
     }
@@ -864,7 +869,20 @@ window.AMCStaffFlow = (() => {
       const el = e.target;
       const map = { n11cn: 'cn', n11cm: 'cm', n11cl: 'cl', n11cx: 'cx', n11since: 'since' };
       if (map[el.id]) {
-        nm11[map[el.id]] = el.value;
+        if (el.id === 'n11cl') {
+          const raw = el.value;
+          const clean = stripEmojis(raw);
+          if (clean !== raw) {
+            const pos = el.selectionStart || clean.length;
+            el.value = clean;
+            const nextPos = Math.max(0, pos - (raw.length - clean.length));
+            if (el.setSelectionRange) el.setSelectionRange(nextPos, nextPos);
+            toast(t('Emojis are only allowed in the description box.', 'इमोजी फक्त समस्येच्या वर्णनात वापरता येतात.'));
+          }
+          nm11.cl = clean;
+        } else {
+          nm11[map[el.id]] = el.value;
+        }
         nm11.dirty = true;
         n11ClearField(el);
         if (el.id === 'n11cx') document.getElementById('n11chars').textContent = `${el.value.length}/2000`;
@@ -1072,6 +1090,25 @@ window.AMCStaffFlow = (() => {
     n11Search: q => { if (!nm11) return; nm11.query = q; document.getElementById('n11issues').innerHTML = n11IssueListHtml(); document.getElementById('n11more').hidden = !!q.trim(); document.getElementById('n11clear').hidden = !q; },
     n11ToggleMore: () => { if (!nm11) return; nm11.more = !nm11.more; document.getElementById('n11more').innerHTML = (nm11.more ? t('Show common problems', 'सामान्य समस्या पहा') : t('See all problems', 'सर्व समस्या पहा')) + ' ›'; document.getElementById('n11issues').innerHTML = n11IssueListHtml(); },
     n11PickLocality: i => { if (!nm11 || !n11Localities[i]) return; nm11.cl = n11Localities[i]; const el = document.getElementById('n11cl'); el.value = nm11.cl; nm11.dirty = true; n11ClearField(el); el.closest('.n11field').nextElementSibling.open = false; },
+    n11OpenMap: () => {
+      if (!nm11 || !window.AMCMapPicker) return;
+      window.AMCMapPicker.open({
+        initialLocation: nm11.cl,
+        initialWard: nm11.cw,
+        onConfirm: res => {
+          if (!nm11) return;
+          nm11.cl = stripEmojis(res.location);
+          const clEl = document.getElementById('n11cl');
+          if (clEl) { clEl.value = nm11.cl; n11ClearField(clEl); }
+          if (res.ward && ui.role !== 'nagarsevak') {
+            nm11.cw = String(res.ward);
+            const cwEl = document.getElementById('n11cw');
+            if (cwEl) cwEl.value = nm11.cw;
+          }
+          nm11.dirty = true;
+        }
+      });
+    },
     n11AddFiles: input => {
       if (!nm11 || nm11.saving) return;
       const files = [...input.files]; input.value = '';
