@@ -1009,7 +1009,7 @@ window.AMCStaffFlow = (() => {
     showModal(t('Reschedule appointment', 'भेटीची वेळ बदला'), `<div class="field"><label>${t('New date', 'नवीन दिनांक')}</label><input type="date" name="date" min="${today()}" value="${esc(defDate)}" required></div><div class="field"><label>${t('New time', 'नवीन वेळ')}</label><select name="time">${timeOpts.map(tm => `<option value="${tm}" ${a.time === tm ? 'selected' : ''}>${tm}</option>`).join('')}</select></div><div class="field"><label>${t('Reason', 'कारण')}</label><textarea name="reason" required></textarea></div>`, t('Confirm new time', 'नवीन वेळ निश्चित करा'), f => {
       a.date = f.elements.date.value;
       a.time = f.elements.time.value;
-      a.status = 'confirmed';
+      a.status = 'rescheduled';
       a.token = null;
       a.history.push(hist(`Rescheduled to ${a.date} ${a.time}`, `नवीन वेळ ${a.date} ${a.time}`, roleName(ui.role)));
       commit('Appointment rescheduled', 'भेटीची वेळ बदलली');

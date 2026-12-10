@@ -125,7 +125,7 @@ window.AMCStaffViews = (() => {
     const cs = cView(), cur = serving() || activeQueue()[0], risk = cs.filter(c => overdue(c) || c.status === 'review' || c.status === 'reopened');
     const vis = aView().filter(a => a.date === today());
     const upcomingVis = aView()
-      .filter(a => a.date >= today() && ['pending', 'confirmed', 'waiting', 'serving'].includes(a.status))
+      .filter(a => a.date >= today() && ['pending', 'confirmed', 'rescheduled', 'waiting', 'serving'].includes(a.status))
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
     const agendaCard = a => `<article class="pa-visit-card ${a.status === 'waiting' ? 'is-waiting' : ''}">
       <div class="pa-visit-top">
@@ -141,7 +141,7 @@ window.AMCStaffViews = (() => {
       </button>
       ${linkedComplaintChip(a)}
       <div class="pa-visit-foot">
-        ${['pending', 'confirmed', 'waiting'].includes(a.status) ? `<button type="button" class="btn small" onclick="AMCStaffFlow.rescheduleApptModal('${esc(a.id)}')">${t('Reschedule', 'वेळ बदला')}</button>` : ''}
+        ${['pending', 'confirmed', 'rescheduled', 'waiting'].includes(a.status) ? `<button type="button" class="btn small" onclick="AMCStaffFlow.rescheduleApptModal('${esc(a.id)}')">${t('Reschedule', 'वेळ बदला')}</button>` : ''}
         <button type="button" class="btn small primary" onclick="AMCStaffFlow.openRecord('a','${esc(a.id)}')">${t('Open', 'उघडा')} ›</button>
       </div>
     </article>`;
@@ -209,9 +209,9 @@ window.AMCStaffViews = (() => {
       </button>
       ${linkedComplaintChip(a)}
       <div class="pa-visit-foot">
-        ${a.status === 'confirmed' && a.date === today() ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button>` : ''}
+        ${['confirmed', 'rescheduled'].includes(a.status) && a.date === today() ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button>` : ''}
         ${a.status === 'waiting' && canCallIn ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.callIntoCabin('${esc(a.id)}')">${t('Call in', 'कक्षामध्ये बोलवा')}</button>` : ''}
-        ${['pending', 'confirmed', 'waiting'].includes(a.status) ? `<button type="button" class="btn small" onclick="AMCStaffFlow.rescheduleApptModal('${esc(a.id)}')">${t('Reschedule', 'वेळ बदला')}</button>` : ''}
+        ${['pending', 'confirmed', 'rescheduled', 'waiting'].includes(a.status) ? `<button type="button" class="btn small" onclick="AMCStaffFlow.rescheduleApptModal('${esc(a.id)}')">${t('Reschedule', 'वेळ बदला')}</button>` : ''}
         <button type="button" class="btn small" onclick="AMCStaffFlow.openRecord('a','${esc(a.id)}')">${t('Open visit', 'तपशील पहा')} ›</button>
       </div>
     </article>`;
@@ -273,7 +273,7 @@ window.AMCStaffViews = (() => {
   function helpdeskHome() {
     const qStr = ui.v4Search.trim().toLowerCase();
     const cs = cView().filter(x => !qStr || [x.citizen, x.mobile, x.id, cname(x)].join(' ').toLowerCase().includes(qStr));
-    const booked = aView().filter(a => a.date === today() && a.status === 'confirmed');
+    const booked = aView().filter(a => a.date === today() && ['confirmed', 'rescheduled'].includes(a.status));
     const q = activeQueue();
     const cIdx = cs.length ? ((hdReqIdx % cs.length) + cs.length) % cs.length : 0;
     const shownCs = hdReqMode === 'cards' && cs.length ? [cs[cIdx]] : cs.slice(0, 8);
