@@ -1004,7 +1004,9 @@ window.AMCStaffFlow = (() => {
   function rescheduleApptModal(id) {
     const a = state.appointments.find(x => x.id === id);
     if (!a) return;
-    showModal(t('Reschedule appointment', 'भेटीची वेळ बदला'), `<div class="field"><label>${t('New date', 'नवीन दिनांक')}</label><input type="date" name="date" min="${today()}" value="${addDays(1)}" required></div><div class="field"><label>${t('New time', 'नवीन वेळ')}</label><select name="time"><option>10:30</option><option>11:30</option><option>14:00</option><option>15:00</option></select></div><div class="field"><label>${t('Reason', 'कारण')}</label><textarea name="reason" required></textarea></div>`, t('Confirm new time', 'नवीन वेळ निश्चित करा'), f => {
+    const defDate = a.date && a.date >= today() ? a.date : addDays(1);
+    const timeOpts = ['10:00', '10:30', '11:30', '14:00', '15:00'];
+    showModal(t('Reschedule appointment', 'भेटीची वेळ बदला'), `<div class="field"><label>${t('New date', 'नवीन दिनांक')}</label><input type="date" name="date" min="${today()}" value="${esc(defDate)}" required></div><div class="field"><label>${t('New time', 'नवीन वेळ')}</label><select name="time">${timeOpts.map(tm => `<option value="${tm}" ${a.time === tm ? 'selected' : ''}>${tm}</option>`).join('')}</select></div><div class="field"><label>${t('Reason', 'कारण')}</label><textarea name="reason" required></textarea></div>`, t('Confirm new time', 'नवीन वेळ निश्चित करा'), f => {
       a.date = f.elements.date.value;
       a.time = f.elements.time.value;
       a.status = 'confirmed';

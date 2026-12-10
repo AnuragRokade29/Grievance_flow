@@ -70,7 +70,7 @@ window.AMC = (() => {
     nagarsevak: ['home', 'complaints', 'appointments', 'localmap', 'updates', 'profile'],
     helpdesk: ['home', 'complaints', 'queue', 'appointments', 'board', 'updates', 'profile'],
     pa: ['home', 'queue', 'appointments', 'tasks', 'complaints', 'updates', 'profile'],
-    commissioner: ['home', 'queue', 'complaints', 'reports', 'appointments', 'tasks', 'localmap', 'updates', 'profile'],
+    commissioner: ['home', 'queue', 'appointments', 'complaints', 'reports', 'tasks', 'localmap', 'updates', 'profile'],
     officer: ['home', 'complaints', 'tasks', 'reports', 'localmap', 'updates', 'profile'],
     field: ['home', 'tasks', 'complaints', 'localmap', 'updates', 'profile'],
     grievance: ['home', 'complaints', 'tasks', 'reports', 'updates', 'profile'],

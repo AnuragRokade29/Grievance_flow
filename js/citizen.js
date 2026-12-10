@@ -282,11 +282,6 @@ window.AMCCitizen = (() => {
       root.innerHTML = `<div class="sheet-backdrop" onclick="if(event.target===this)AMCCitizen.closeSheet()">
         <section role="dialog" class="civic-sheet" aria-label="${esc(c.id)}">
           <span style="width:40px;height:4px;border-radius:2px;background:#D1D5DB;align-self:center"></span>
-          <button type="button" class="v-entry" onclick="AMCCitizen.closeSheet();AMCCitizen.openAppointments('${esc(c.id)}','${esc(t(c.desc, c.descMr || c.desc))}')">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M7 3v4m10-4v4M3 11h18"></path></svg>
-            <span>${t('Meet the Commissioner', 'आयुक्तांची भेट घ्या')}<small>${t('Book a visit about this complaint', 'या तक्रारीसाठी भेट नोंदवा')}</small></span>
-            <b>›</b>
-          </button>
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
             <div><small>${esc(c.id)} · ${esc(deptName(c.dept))}</small><h2 style="font:800 18px/1.25 var(--font-sans)">${esc(t(c.desc, c.descMr || c.desc))}</h2><small>${esc(c.location)} · ${t('Prabhag', 'प्रभाग')} ${esc(c.ward)}</small></div>
             <button type="button" onclick="AMCCitizen.closeSheet()" style="width:36px;height:36px;flex:none;border:0;border-radius:18px;background:#fff;font-weight:800">×</button>
@@ -316,9 +311,9 @@ window.AMCCitizen = (() => {
             <a href="tel:1800123456" class="btn small" style="text-decoration:none">📞 ${t('Call', 'कॉल')}</a>
           </div>
           ${c.photos?.length ? `<div class="card" style="display:grid;gap:8px"><strong style="font-size:13.5px">${t('Attached photos', 'जोडलेले फोटो')} (${c.photos.length})</strong><div class="proof-preview">${c.photos.map(p => `<div class="upload-thumb"><img src="${p.src}" alt="${esc(p.name || 'Photo')}"></div>`).join('')}</div></div>` : ''}
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div style="display:grid;grid-template-columns:${c.status === 'resolved' ? '1fr 1fr' : '1fr'};gap:8px">
             <button type="button" id="detRemindBtn" class="btn">${t('Send reminder', 'स्मरणपत्र पाठवा')}</button>
-            ${c.status === 'resolved' ? `<button type="button" id="detCloseBtn" class="btn primary">${t('Confirm & close', 'मान्य व बंद करा')}</button>` : `<button type="button" id="detApptBtn" class="btn primary">${t('Book visit', 'भेट घ्या')}</button>`}
+            ${c.status === 'resolved' ? `<button type="button" id="detCloseBtn" class="btn primary">${t('Confirm & close', 'मान्य व बंद करा')}</button>` : ''}
           </div>
         </section>
       </div>`;
@@ -332,8 +327,6 @@ window.AMCCitizen = (() => {
       };
       const closeBtn = root.querySelector('#detCloseBtn');
       if (closeBtn) closeBtn.onclick = () => { c.status = 'closed'; c.history.push(hist('Confirmed by citizen', 'नागरिकाने मान्य केले', 'Citizen')); save(); toast(t('Complaint closed', 'तक्रार बंद केली')); closeSheet(); window.AMCApp.render(); };
-      const apptBtn = root.querySelector('#detApptBtn');
-      if (apptBtn) apptBtn.onclick = () => { closeSheet(); openAppointments(c.id, t(c.desc, c.descMr || c.desc)); };
     }
     draw();
   }
@@ -437,22 +430,20 @@ window.AMCCitizen = (() => {
     function list() {
       const mine = myAppointments();
       const inProg = mine.filter(r => ['confirmed', 'waiting', 'serving'].includes(r.status)).length;
-      const counts = [
-        [t('Total', 'एकूण'), mine.length],
-        [t('Pending', 'प्रलंबित'), mine.filter(r => r.status === 'pending').length],
-        [t('In progress', 'प्रगतीपथावर'), inProg],
-        [t('Completed', 'पूर्ण'), mine.filter(r => r.status === 'completed').length],
-        [t('Cancelled', 'रद्द'), mine.filter(r => r.status === 'cancelled').length]
-      ];
       const match = r => filter === 'all' ? true : filter === 'inprogress' ? ['confirmed', 'waiting', 'serving'].includes(r.status) : r.status === filter;
       const cards = mine.filter(match).map(card).join('');
-      const fOpts = [['all', t('All', 'सर्व')], ['pending', t('Pending', 'प्रलंबित')], ['inprogress', t('In progress', 'प्रगतीपथावर')], ['completed', t('Completed', 'पूर्ण')], ['cancelled', t('Cancelled', 'रद्द')]];
+      const fOpts = [
+        ['all', t('All', 'सर्व'), mine.length],
+        ['pending', t('Pending', 'प्रलंबित'), mine.filter(r => r.status === 'pending').length],
+        ['inprogress', t('In progress', 'प्रगतीपथावर'), inProg],
+        ['completed', t('Completed', 'पूर्ण'), mine.filter(r => r.status === 'completed').length],
+        ['cancelled', t('Cancelled', 'रद्द'), mine.filter(r => r.status === 'cancelled').length]
+      ];
 
       layout(t('My appointments', 'माझ्या भेटी'),
         `${notice ? `<p class="v-notice" role="status">${esc(notice)}</p>` : ''}
-        <div class="visit-summary">${counts.map(([l, c]) => `<div><strong>${c}</strong><span>${l}</span></div>`).join('')}</div>
-        <button type="button" id="vnew" class="v-primary">+ ${t('Book a Commissioner visit', 'आयुक्तांच्या भेटीची विनंती करा')}</button>
-        <div class="v-filters">${fOpts.map(([k, l]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div>
+        <button type="button" id="vnew" class="v-primary" style="margin-top:4px">+ ${t('Book a Commissioner visit', 'आयुक्तांच्या भेटीची विनंती करा')}</button>
+        <div class="v-filters">${fOpts.map(([k, l, cnt]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}"><span>${l}</span><b>${cnt}</b></button>`).join('')}</div>
         <div class="visit-cards">${cards || `<p class="v-empty">${t('No appointments in this status.', 'या स्थितीत कोणतीही भेट नाही.')}</p>`}</div>`);
       notice = '';
       dlg.querySelector('#vnew').onclick = () => { draft = { name: 'Rajesh Deshmukh', mobile: '9876501234', purpose: issue || '', date: addDays(1), time: '10:00', link: linked || '' }; details(); };
@@ -501,6 +492,14 @@ window.AMCCitizen = (() => {
       };
     }
 
+    function bookedSlotsFor(dateStr) {
+      return new Set(
+        state.appointments
+          .filter(a => a.date === dateStr && a.status !== 'cancelled' && a.id !== draft?.id)
+          .map(a => a.time)
+      );
+    }
+
     function schedule() {
       const qDates = Array.from({ length: 6 }, (_, k) => {
         const iso = addDays(k + 1);
@@ -513,21 +512,49 @@ window.AMCCitizen = (() => {
         <form id="vform2">
           <div class="v-full"><span style="font-weight:700;font-size:13.5px;display:block;margin-bottom:6px">${t('Quick pick date', 'झटपट दिनांक निवडा')}</span><div class="v-dates">${qDates.map(qd => `<button type="button" data-qd="${qd.iso}" aria-pressed="${draft.date === qd.iso}"><span>${qd.wd}</span><b>${qd.num}</b></button>`).join('')}</div></div>
           <label>${t('Preferred date', 'पसंतीचा दिनांक')}<input type="date" name="date" min="${addDays(1)}" value="${esc(draft.date)}" required></label>
-          <fieldset class="v-full"><legend>${t('Available time slots', 'उपलब्ध वेळा')}</legend><div class="v-slots">${slots.map(s => `<label><input type="radio" name="slot" value="${s}" ${draft.time === s ? 'checked' : ''} required><span>${slotLabel(s)}</span></label>`).join('')}</div></fieldset>
-          <button type="submit" class="v-primary">${t('Submit appointment request', 'भेटीची विनंती पाठवा')}</button>
+          <fieldset class="v-full"><legend>${t('Available time slots', 'उपलब्ध वेळा')}</legend><div class="v-slots-meta" id="vslotmeta"></div><div class="v-slots" id="vslots"></div></fieldset>
+          <button type="submit" id="vsubmit" class="v-primary">${t('Submit appointment request', 'भेटीची विनंती पाठवा')}</button>
         </form>`, draft.id ? list : details);
       const f = dlg.querySelector('#vform2');
+      const slotsEl = dlg.querySelector('#vslots');
+      const metaEl = dlg.querySelector('#vslotmeta');
+      const submitBtn = dlg.querySelector('#vsubmit');
+
+      function renderSlots(dateStr) {
+        const booked = bookedSlotsFor(dateStr);
+        const available = slots.filter(s => !booked.has(s));
+        if (!available.includes(draft.time)) draft.time = available[0] || '';
+        metaEl.textContent = available.length
+          ? `${available.length} ${t('of', 'पैकी')} ${slots.length} ${t('slots open (first come, first served)', 'वेळा उपलब्ध (प्रथम येणाऱ्यास प्राधान्य)')}`
+          : t('No slots available on this date.', 'या तारखेला कोणतीही वेळ उपलब्ध नाही.');
+        slotsEl.innerHTML = available.length
+          ? available.map(s => `<label><input type="radio" name="slot" value="${s}" ${draft.time === s ? 'checked' : ''} required><span>${slotLabel(s)}</span></label>`).join('')
+          : `<p class="v-slots-empty">${t('All time slots for this date are already booked. Please choose another date.', 'या तारखेच्या सर्व वेळा आधीच आरक्षित आहेत. कृपया दुसरी तारीख निवडा.')}</p>`;
+        submitBtn.disabled = available.length === 0;
+      }
+
+      renderSlots(draft.date);
       dlg.querySelectorAll('[data-qd]').forEach(b => {
         b.onclick = () => {
           draft.date = b.dataset.qd;
           f.elements.date.value = draft.date;
           dlg.querySelectorAll('[data-qd]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.qd === draft.date)));
+          renderSlots(draft.date);
         };
       });
+      f.elements.date.onchange = () => {
+        draft.date = f.elements.date.value;
+        dlg.querySelectorAll('[data-qd]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.qd === draft.date)));
+        renderSlots(draft.date);
+      };
       f.onsubmit = e => {
         e.preventDefault();
         const date = f.elements.date.value;
-        const time = f.elements.slot.value;
+        const time = f.elements.slot?.value;
+        if (!time || bookedSlotsFor(date).has(time)) {
+          renderSlots(date);
+          return;
+        }
         if (draft.id) {
           const rec = state.appointments.find(x => x.id === draft.id);
           if (rec) {

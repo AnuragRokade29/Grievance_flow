@@ -47,12 +47,12 @@ window.AMCApp = (() => {
     localmap: '<path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>'
   };
   const shortNav = p => ({
-    home: ui.role === 'field' ? t('My work', 'माझी कामे') : t('Today', 'आज'),
-    queue: t('Queue', 'रांग'),
-    complaints: t('Cases', 'तक्रारी'),
+    home: ui.role === 'field' ? t('My work', 'माझी कामे') : t('Home', 'मुख्य'),
+    queue: t('Live Queue', 'थेट रांग'),
+    complaints: t('Complaints', 'तक्रारी'),
     appointments: t('Visits', 'भेटी'),
     tasks: t('Tasks', 'कामे'),
-    reports: t('Insights', 'अहवाल'),
+    reports: t('Reports', 'अहवाल'),
     profile: t('Profile', 'माहिती'),
     settings: t('Settings', 'सेटिंग्ज'),
     audit: t('Log', 'नोंद'),
