@@ -80,16 +80,19 @@ window.AMCStaffViews = (() => {
     }
     const isLate = overdue(c);
     const deptColor = (window.AMC.depts[c.dept] && window.AMC.depts[c.dept][2]) || 'var(--accent)';
-    return `<div class="pa-grievance-row">
-      <button type="button" class="pa-grievance-chip ${isLate ? 'is-overdue' : ''}" onclick="AMCStaffFlow.openRecord('c','${esc(c.id)}')">
-        <span class="pa-chip-dot" style="background:${esc(deptColor)}"></span>
-        <span class="pa-chip-text">
-          <b>${esc(c.id)}</b> · ${esc(deptName(c.dept))} · ${t('Ward', 'प्रभाग')} ${esc(c.ward)} (${esc(c.location)})
-        </span>
-        ${isLate ? `<span class="pa-chip-alert">${t('Overdue', 'मुदतबाह्य')}</span>` : c.priority === 'high' ? `<span class="pa-chip-alert is-high">${t('High', 'तातडी')}</span>` : ''}
-        <span class="pa-chip-arrow">›</span>
-      </button>
-      ${canAssignComplaint(c) ? `<button type="button" class="btn small pa-chip-assign" onclick="AMCStaffFlow.assignComplaintModal('${esc(c.id)}')">${t('Assign', 'सोपवा')}</button>` : ''}
+    return `<div class="pa-grievance-wrap">
+      <div class="pa-chip-kicker">${t('Linked complaint', 'संलग्न तक्रार')}</div>
+      <div class="pa-grievance-row">
+        <button type="button" class="pa-grievance-chip ${isLate ? 'is-overdue' : ''}" onclick="AMCStaffFlow.openRecord('c','${esc(c.id)}')">
+          <span class="pa-chip-dot" style="background:${esc(deptColor)}"></span>
+          <span class="pa-chip-text">
+            <b>${esc(c.id)}</b> · ${esc(deptName(c.dept))} · ${t('Ward', 'प्रभाग')} ${esc(c.ward)} (${esc(c.location)})
+          </span>
+          ${isLate ? `<span class="pa-chip-alert">${t('Overdue', 'मुदतबाह्य')}</span>` : c.priority === 'high' ? `<span class="pa-chip-alert is-high">${t('High', 'तातडी')}</span>` : ''}
+          <span class="pa-chip-arrow">›</span>
+        </button>
+        ${canAssignComplaint(c) ? `<button type="button" class="btn small pa-chip-assign" onclick="AMCStaffFlow.assignComplaintModal('${esc(c.id)}')">${t('Assign', 'सोपवा')}</button>` : ''}
+      </div>
     </div>`;
   }
 
@@ -188,7 +191,11 @@ window.AMCStaffViews = (() => {
     const aIdx = q.length ? ((paArrIdx % q.length) + q.length) % q.length : 0;
     const arrShown = paArrMode === 'cards' && q.length > 3 ? [q[aIdx]] : q;
     const canCallIn = !serving();
-    const schedRow = a => `<article class="pa-visit-card ${a.status === 'waiting' ? 'is-waiting' : ''}">
+    const isTodaySelected = ui.v4Day === today();
+    const fullDay = new Date(ui.v4Day + 'T12:00:00').toLocaleDateString(ui.lang === 'mr' ? 'mr-IN' : 'en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    const dayRel = isTodaySelected ? t('Today', 'आज') : ui.v4Day < today() ? t('Past', 'मागील') : t('Upcoming', 'आगामी');
+    const dayRelCls = isTodaySelected ? 'is-today' : ui.v4Day < today() ? 'is-past' : 'is-upcoming';
+    const schedRow = a => `<article class="pa-visit-card ${a.status === 'waiting' ? 'is-waiting' : a.status === 'completed' ? 'is-completed' : ''}">
       <div class="pa-visit-top">
         <div class="pa-visit-timegroup">
           <span class="schedule-time">${esc(a.time)}</span>
@@ -204,6 +211,7 @@ window.AMCStaffViews = (() => {
       <div class="pa-visit-foot">
         ${a.status === 'confirmed' && a.date === today() ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button>` : ''}
         ${a.status === 'waiting' && canCallIn ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.callIntoCabin('${esc(a.id)}')">${t('Call in', 'कक्षामध्ये बोलवा')}</button>` : ''}
+        ${['pending', 'confirmed', 'waiting'].includes(a.status) ? `<button type="button" class="btn small" onclick="AMCStaffFlow.rescheduleApptModal('${esc(a.id)}')">${t('Reschedule', 'वेळ बदला')}</button>` : ''}
         <button type="button" class="btn small" onclick="AMCStaffFlow.openRecord('a','${esc(a.id)}')">${t('Open visit', 'तपशील पहा')} ›</button>
       </div>
     </article>`;
@@ -227,17 +235,21 @@ window.AMCStaffViews = (() => {
       `<div class="staff-split">
         <section class="panel" style="padding:0;overflow:hidden">
           <div class="panel-head" style="padding:14px 16px;margin:0;border-bottom:1px solid var(--line)">
-            <h2>${t('Schedule', 'भेटीचे वेळापत्रक')}</h2>
+            <h2>${isTodaySelected ? t('Today’s schedule', 'आजचे वेळापत्रक') : esc(fullDay)}</h2>
             <span class="pill blue">${dayList.length} ${t(dayList.length === 1 ? 'visit' : 'visits', 'भेटी')}</span>
           </div>
           <div class="pa-cal-wrap">
             <div class="pa-calnav">
               <button type="button" class="pa-navbtn" aria-label="${t('Previous day', 'मागील दिवस')}" onclick="AMCStaffViews.shiftDay(-1)">‹</button>
-              <input type="date" aria-label="${t('Calendar date', 'दिनांक')}" value="${ui.v4Day}" onchange="AMCStaffViews.setDay(this.value)">
+              <div class="pa-date-pill">
+                <b>${esc(fullDay)}</b>
+                <span class="pa-day-rel ${dayRelCls}">${dayRel}</span>
+              </div>
+              <label class="pa-date-btn" title="${t('Pick any date', 'दिनांक निवडा')}" aria-label="${t('Pick any date', 'दिनांक निवडा')}">📅<input type="date" aria-label="${t('Calendar date', 'दिनांक')}" value="${ui.v4Day}" onchange="AMCStaffViews.setDay(this.value)"></label>
               <button type="button" class="pa-navbtn" aria-label="${t('Next day', 'पुढील दिवस')}" onclick="AMCStaffViews.shiftDay(1)">›</button>
-              <button type="button" class="btn small ${ui.v4Day === today() ? 'is-today' : ''}" onclick="AMCStaffViews.setDay('${today()}')" ${ui.v4Day === today() ? 'disabled' : ''}>${t('Today', 'आज')}</button>
+              ${!isTodaySelected ? `<button type="button" class="btn small primary" onclick="AMCStaffViews.setDay('${today()}')">${t('Today', 'आज')}</button>` : ''}
             </div>
-            <div class="pa-week">${week.map(w => { const has = all.some(a => a.date === w.d); return `<button type="button" class="${w.d === ui.v4Day ? 'active' : ''}${has ? ' has-dot' : ''}" aria-pressed="${w.d === ui.v4Day}" onclick="AMCStaffViews.setDay('${w.d}')"><small>${w.wd}</small><strong>${w.num}</strong></button>`; }).join('')}</div>
+            <div class="pa-week">${week.map(w => { const cnt = all.filter(a => a.date === w.d).length; const isTod = w.d === today(); return `<button type="button" class="${w.d === ui.v4Day ? 'active' : ''}${isTod ? ' is-today' : ''}" aria-pressed="${w.d === ui.v4Day}" onclick="AMCStaffViews.setDay('${w.d}')"><small>${w.wd}</small><strong>${w.num}</strong>${cnt ? `<em class="pa-wk-cnt">${cnt}</em>` : '<em class="pa-wk-cnt is-empty"></em>'}</button>`; }).join('')}</div>
           </div>
           <div class="pa-sched-list">
             ${dayList.length ? `${dayList.length > 3 ? pagerControls(dayList.length, sIdx, paSchedMode, 'AMCStaffViews.setPaSchedMode', 'AMCStaffViews.stepPaSched') : ''}${schedShown.map(schedRow).join('')}` : `<p class="muted" style="text-align:center;padding:18px 0">${t('No visits scheduled for this day.', 'या दिवशी कोणत्याही भेटी नियोजित नाहीत.')}</p>`}
